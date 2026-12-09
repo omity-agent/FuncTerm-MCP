@@ -100,22 +100,32 @@ impl CommandScreen {
             }
             let line = screen.line_mut(row);
             let from = if row == first { start.1 } else { 0 };
-            let mut text = line.columns_as_str(from..columns);
+            let line_start = output.len();
+            let cursor_column = if row == cursor_row { cursor.x } else { 0 };
+            let mut cursor_end = line_start;
+            for cell in line.visible_cells() {
+                let column = cell.cell_index();
+                if column < from {
+                    continue;
+                }
+                if column >= columns {
+                    break;
+                }
+                output.push_str(cell.str());
+                if column < cursor_column {
+                    cursor_end = output.len();
+                }
+            }
             wrapped = join_wrapped && line_wraps(line);
             let beyond_cursor = row > cursor_row || row == cursor_row && cursor.x == 0;
-            let trimmed = text.trim_end_matches(' ').len();
-            let retained = if beyond_cursor && trimmed == 0 {
-                0
-            } else if wrapped {
-                text.len()
-            } else if row == cursor_row {
-                trimmed.max(line.columns_as_str(from..cursor.x).len())
-            } else {
-                trimmed
-            };
-            if retained > 0 {
-                text.truncate(retained);
-                output.push_str(&text);
+            let text = output.get(line_start..).unwrap();
+            let trimmed_end = line_start + text.trim_end_matches(' ').len();
+            if beyond_cursor && trimmed_end == line_start {
+                output.truncate(line_start);
+            } else if !wrapped {
+                output.truncate(trimmed_end.max(cursor_end));
+            }
+            if output.len() > line_start {
                 populated = output.len();
             }
         }

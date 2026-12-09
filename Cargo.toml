@@ -1,4 +1,5 @@
 cargo-features = [
+    "codegen-backend",
     "different-binary-name",
     "metabuild",
     "multiple-build-scripts",
@@ -30,16 +31,18 @@ float_arithmetic = "allow"
 implicit_return = "allow"
 inline_modules = "allow"
 integer_division_remainder_used = "allow"
+many_single_char_names = "allow"
 min_ident_chars = "allow"
 missing_docs_in_private_items = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+missing_safety_doc = "allow"
 missing_trait_methods = "allow"
 module_name_repetitions = "allow"
 multiple_crate_versions = "allow"
 must_use_without_reason = "allow"
 non_ascii_literal = "allow"
-panic = "allow"
+panic_in_result_fn = "allow"
 print_stderr = "allow"
 print_stdout = "allow"
 pub_with_shorthand = "allow"
@@ -151,8 +154,10 @@ tokio-serde = { version = "*", features = ["messagepack"] }
 tokio-util = { version = "*", features = ["codec", "rt"] }
 toktok-rs = { git = "https://github.com/vectorize-io/toktok" }
 toml = "*"
-tracing = "*"
-tracing-subscriber = { version = "*", features = ["env-filter"] }
+tracing = { git = "https://github.com/tokio-rs/tracing" }
+tracing-subscriber = { git = "https://github.com/tokio-rs/tracing", features = [
+    "env-filter",
+] }
 semver = { git = "https://github.com/dtolnay/semver" }
 wezterm-escape-parser = { git = "https://github.com/wezterm/wezterm" }
 wezterm-term = { git = "https://github.com/wezterm/wezterm" }
@@ -190,16 +195,10 @@ widestring = "*"
 windows-spawn = "*"
 windows-registry = { git = "https://github.com/microsoft/windows-rs" }
 windows = { git = "https://github.com/microsoft/windows-rs", features = [
-    "consoleapi",
-    "consoleapi2",
-    "jobapi",
-    "jobapi2",
-    "processenv",
-    "processthreadsapi",
-    "sddl",
-    "securitybaseapi",
-    "synchapi",
-    "winbase",
-    "winerror",
-    "winuser",
+    "Win32_Security_Authorization",
+    "Win32_System_Console",
+    "Win32_System_Environment",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
 ] }

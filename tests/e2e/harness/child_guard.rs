@@ -21,7 +21,7 @@ impl ChildGuard {
     #[cfg(windows)]
     pub(crate) fn spawn(command: &mut Command) -> Result<Self> {
         use std::os::windows::process::{CommandExt as _, ProcThreadAttributeList};
-        use windows::Win32::PROC_THREAD_ATTRIBUTE_JOB_LIST;
+        use windows::Win32::System::Threading::PROC_THREAD_ATTRIBUTE_JOB_LIST;
         let job = Job::create()?;
         job.set_kill_on_close(true)?;
         let handles = [job.as_handle().as_raw_handle()];

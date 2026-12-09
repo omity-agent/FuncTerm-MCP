@@ -38,11 +38,12 @@ impl Drop for TestRuntime {
 }
 #[cfg(windows)]
 fn remove_runtime(path: &Path) -> std::io::Result<()> {
+    use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
     let started = Instant::now();
     loop {
         match std::fs::remove_dir_all(path) {
             Err(error)
-                if error.raw_os_error() == Some(windows::Win32::ERROR_SHARING_VIOLATION)
+                if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0.cast_signed())
                     && started.elapsed() < Duration::from_secs(5) =>
             {
                 std::thread::sleep(Duration::from_millis(15));

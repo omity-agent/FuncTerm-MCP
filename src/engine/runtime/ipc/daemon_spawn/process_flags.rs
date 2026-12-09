@@ -19,14 +19,10 @@ pub(super) fn needs_shell_parent_daemon_spawn() -> bool {
 }
 #[cfg(windows)]
 const fn windows_creation_flags(job: JobState) -> u32 {
-    windows_creation_flags_for_job(job)
-}
-#[cfg(windows)]
-const fn windows_creation_flags_for_job(job: JobState) -> u32 {
-    use windows::Win32::{CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS};
-    let base = DETACHED_PROCESS.cast_unsigned();
+    use windows::Win32::System::Threading::{CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS};
+    let base = DETACHED_PROCESS.0;
     match job {
-        JobState::AllowsBreakaway => base | CREATE_BREAKAWAY_FROM_JOB.cast_unsigned(),
+        JobState::AllowsBreakaway => base | CREATE_BREAKAWAY_FROM_JOB.0,
         JobState::NotInJob | JobState::ForbidsBreakaway | JobState::Unknown => base,
     }
 }
@@ -56,20 +52,21 @@ enum JobState {
 }
 #[cfg(windows)]
 fn current_job_state() -> JobState {
-    use windows::Win32::{
-        GetCurrentProcess, IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-        JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JobObjectExtendedLimitInformation, QueryInformationJobObject,
+    use windows::Win32::System::{
+        JobObjects::{
+            IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            QueryInformationJobObject,
+        },
+        Threading::GetCurrentProcess,
     };
-    let mut in_job = 0_i32;
+    use windows::core::BOOL;
+    let mut in_job = BOOL::default();
     let process = unsafe { GetCurrentProcess() };
-    if unsafe { IsProcessInJob(process, None, &raw mut in_job) }
-        .ok()
-        .is_err()
-    {
+    if unsafe { IsProcessInJob(process, None, &raw mut in_job) }.is_err() {
         return JobState::Unknown;
     }
-    if in_job == 0_i32 {
+    if !in_job.as_bool() {
         return JobState::NotInJob;
     }
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -86,16 +83,12 @@ fn current_job_state() -> JobState {
             None,
         )
     }
-    .ok()
     .is_err()
     {
         return JobState::Unknown;
     }
-    let limit_flags = limits.BasicLimitInformation.LimitFlags;
-    if limit_flags
-        & (JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK).cast_unsigned()
-        == 0
-    {
+    let breakaway_flags = JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+    if (limits.BasicLimitInformation.LimitFlags & breakaway_flags).0 == 0 {
         JobState::ForbidsBreakaway
     } else {
         JobState::AllowsBreakaway
@@ -103,14 +96,8 @@ fn current_job_state() -> JobState {
 }
 #[cfg(windows)]
 pub(super) fn spawn_with_shell_parent(service_name: &str) -> Result<()> {
-    use windows::Win32::{
-        PROCESS_CREATE_PROCESS, PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
     use windows_spawn::{CreationFlags, ParentProcess, SpawnOptions, Stdio};
-    let access = u32::try_from(
-        PROCESS_CREATE_PROCESS | PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION,
-    )?;
-    let shell_process = crate::engine::privileges::desktop_host::open(access)?;
+    let shell_process = crate::engine::privileges::desktop_host::open()?;
     let parent = ParentProcess::from_handle(shell_process)?;
     let executable = std::env::current_exe().context("failed to locate current executable")?;
     let mut command = windows_spawn::Command::new(executable);

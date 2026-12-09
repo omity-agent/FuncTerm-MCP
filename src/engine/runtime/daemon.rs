@@ -154,19 +154,16 @@ fn recoverable_accept_error(error: &io::Error) -> bool {
 }
 #[cfg(windows)]
 fn recoverable_platform_accept_error(error: &io::Error) -> bool {
-    use windows::Win32::{
+    use windows::Win32::Foundation::{
         ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_OPERATION_ABORTED, ERROR_PIPE_NOT_CONNECTED,
+        WIN32_ERROR,
     };
-    let Some(code) = error.raw_os_error() else {
-        return false;
-    };
-    [
-        ERROR_BROKEN_PIPE,
-        ERROR_NO_DATA,
-        ERROR_OPERATION_ABORTED,
-        ERROR_PIPE_NOT_CONNECTED,
-    ]
-    .contains(&code)
+    error.raw_os_error().is_some_and(|code| {
+        matches!(
+            WIN32_ERROR(code.cast_unsigned()),
+            ERROR_BROKEN_PIPE | ERROR_NO_DATA | ERROR_OPERATION_ABORTED | ERROR_PIPE_NOT_CONNECTED
+        )
+    })
 }
 #[cfg(not(windows))]
 const fn recoverable_platform_accept_error(_error: &io::Error) -> bool {

@@ -7,14 +7,14 @@ use std::io::{self, Write as _};
 use std::os::windows::io::AsHandle as _;
 use std::path::Path;
 use std::thread;
+use windows::Win32::System::Console::SetConsoleCtrlHandler;
 pub(crate) fn run(rows: u16, cols: u16, cwd: &Path, arguments: Vec<OsString>) -> Result<i32> {
     ensure!(
         !is_elevated(&current_token()?)?,
         "ordinary PTY host still has administrator permissions"
     );
     let job = tree_guard::inherited_shell_job()?;
-    unsafe { windows::Win32::SetConsoleCtrlHandler(None, false) }
-        .ok()
+    unsafe { SetConsoleCtrlHandler(None, false) }
         .context("failed to restore Ctrl+C processing for ordinary PTY descendants")?;
     let pair = native_pty_system()
         .openpty(PtySize {

@@ -4,7 +4,6 @@ use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher as _};
 use std::path::Path;
 use std::process::{Child, ExitStatus};
 use std::sync::mpsc;
-
 pub(super) fn run_shell_until_exit(
     ready_file: &Path,
     spawn: impl FnOnce() -> Result<Child>,

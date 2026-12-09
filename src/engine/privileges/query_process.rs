@@ -16,7 +16,10 @@ pub(crate) fn query(
 ) -> Result<Vec<u8>> {
     use std::io::Read as _;
     use std::os::windows::io::{AsHandle as _, AsRawHandle as _};
-    use windows::Win32::{WAIT_FAILED, WAIT_OBJECT_0, WaitForSingleObject};
+    use windows::Win32::{
+        Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0},
+        System::Threading::WaitForSingleObject,
+    };
     use windows_spawn::{Command, CreationFlags, DropPolicy, ParentProcess, SpawnOptions, Stdio};
     let helper = std::env::current_exe().context("failed to resolve shell probe helper")?;
     let mut command = Command::new(helper);
@@ -52,7 +55,7 @@ pub(crate) fn query(
         .context("failed to launch shell probe helper")?;
     let wait = unsafe {
         WaitForSingleObject(
-            child.as_handle().as_raw_handle(),
+            HANDLE(child.as_handle().as_raw_handle()),
             u32::try_from(TIMEOUT.as_millis())?,
         )
     };
@@ -60,7 +63,7 @@ pub(crate) fn query(
         return Err(std::io::Error::last_os_error()).context("failed to wait for shell probe");
     }
     ensure!(
-        wait == WAIT_OBJECT_0.0.cast_unsigned(),
+        wait == WAIT_OBJECT_0,
         "shell probe did not exit within {TIMEOUT:?}"
     );
     let status = child.wait()?;
@@ -77,7 +80,7 @@ pub(crate) fn query(
 pub(crate) fn execute(command: &[std::ffi::OsString], require_ordinary: bool) -> Result<i32> {
     use super::access_token::{current_token, is_elevated};
     use std::os::windows::process::CommandExt as _;
-    use windows::Win32::CREATE_NO_WINDOW;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
     if require_ordinary {
         ensure!(
             !is_elevated(&current_token()?)?,
@@ -89,7 +92,7 @@ pub(crate) fn execute(command: &[std::ffi::OsString], require_ordinary: bool) ->
         .context("shell probe has no executable")?;
     std::process::Command::new(program)
         .args(arguments)
-        .creation_flags(CREATE_NO_WINDOW.cast_unsigned())
+        .creation_flags(CREATE_NO_WINDOW.0)
         .status()
         .context("failed to start shell probe")?
         .code()

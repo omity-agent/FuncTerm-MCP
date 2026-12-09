@@ -4,10 +4,13 @@ use crate::runtime::protocol::RequestRejected;
 use anyhow::{Context as _, Result, ensure};
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use windows::Win32::{
-    ConvertSidToStringSidW, GetCurrentProcess, GetTokenInformation, HANDLE, LocalFree,
-    OpenProcessToken, PROCESS_CREATE_PROCESS, PROCESS_DUP_HANDLE,
-    PROCESS_QUERY_LIMITED_INFORMATION, SECURITY_MAX_SID_SIZE, TOKEN_ELEVATION,
-    TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
+    Foundation::{HANDLE, HLOCAL, LocalFree},
+    Security::{
+        Authorization::ConvertSidToStringSidW, GetTokenInformation, SECURITY_MAX_SID_SIZE,
+        TOKEN_ELEVATION, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenElevation,
+        TokenUser,
+    },
+    System::Threading::{GetCurrentProcess, OpenProcessToken},
 };
 use windows::core::PWSTR;
 pub(crate) struct ShellIdentity {
@@ -34,13 +37,13 @@ impl ShellIdentity {
     }
 }
 pub(super) fn current_token() -> Result<OwnedHandle> {
-    let mut handle: HANDLE = core::ptr::null_mut();
-    let access = u32::try_from(TOKEN_QUERY)?;
     let process = unsafe { GetCurrentProcess() };
-    unsafe { OpenProcessToken(process, access, &raw mut handle) }
-        .ok()
-        .context("failed to open Daemon process token")?;
-    Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+    open_token(process).context("failed to open Daemon process token")
+}
+fn open_token(process: HANDLE) -> windows::core::Result<OwnedHandle> {
+    let mut handle = HANDLE::default();
+    unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut handle) }?;
+    Ok(unsafe { OwnedHandle::from_raw_handle(handle.0) })
 }
 fn token_information<T>(token: &OwnedHandle, class: TOKEN_INFORMATION_CLASS) -> Result<T>
 where
@@ -51,14 +54,13 @@ where
     let size = u32::try_from(core::mem::size_of::<T>())?;
     unsafe {
         GetTokenInformation(
-            token.as_raw_handle(),
+            HANDLE(token.as_raw_handle()),
             class,
             Some(core::ptr::from_mut(&mut value).cast()),
             size,
             &raw mut returned,
         )
     }
-    .ok()
     .context("failed to query process token")?;
     ensure!(
         returned == size,
@@ -70,16 +72,9 @@ pub(super) fn is_elevated(token: &OwnedHandle) -> Result<bool> {
     Ok(token_information::<TOKEN_ELEVATION>(token, TokenElevation)?.TokenIsElevated != 0)
 }
 pub(super) fn normal_parent() -> Result<OwnedHandle> {
-    let access = u32::try_from(
-        PROCESS_CREATE_PROCESS | PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION,
-    )?;
-    let parent = desktop_host::open(access)?;
-    let mut handle: HANDLE = core::ptr::null_mut();
-    let token_access = u32::try_from(TOKEN_QUERY)?;
-    unsafe { OpenProcessToken(parent.as_raw_handle(), token_access, &raw mut handle) }
-        .ok()
+    let parent = desktop_host::open()?;
+    let token = open_token(HANDLE(parent.as_raw_handle()))
         .context("failed to open ordinary desktop user token")?;
-    let token = unsafe { OwnedHandle::from_raw_handle(handle) };
     ensure!(
         !is_elevated(&token)?,
         "cannot create a normal Tab: the Windows desktop is running as administrator"
@@ -94,14 +89,13 @@ pub(crate) fn user_sid() -> Result<String> {
     let mut returned = 0;
     unsafe {
         GetTokenInformation(
-            token.as_raw_handle(),
+            HANDLE(token.as_raw_handle()),
             TokenUser,
             Some(storage.as_mut_ptr().cast()),
             size,
             &raw mut returned,
         )
     }
-    .ok()
     .context("failed to query Daemon user SID")?;
     ensure!(
         usize::try_from(returned)? >= core::mem::size_of::<TOKEN_USER>() && returned <= size,
@@ -110,12 +104,11 @@ pub(crate) fn user_sid() -> Result<String> {
     let user = unsafe { storage.as_ptr().cast::<TOKEN_USER>().read() };
     let mut text = PWSTR::null();
     unsafe { ConvertSidToStringSidW(user.User.Sid, &raw mut text) }
-        .ok()
         .context("failed to format Daemon user SID")?;
     let decoded = unsafe { text.to_string() };
-    let freed = unsafe { LocalFree(text.0.cast()) };
+    let freed = unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
     ensure!(
-        freed.is_null(),
+        freed.0.is_null(),
         "failed to release Daemon SID string allocation"
     );
     decoded.context("Daemon user SID is not valid UTF-16")

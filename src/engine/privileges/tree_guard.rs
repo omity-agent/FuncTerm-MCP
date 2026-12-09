@@ -6,8 +6,11 @@ use std::os::windows::io::{
     AsHandle as _, AsRawHandle as _, FromRawHandle as _, OwnedHandle, RawHandle,
 };
 use windows::Win32::{
-    AssignProcessToJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JobObjectBasicAccountingInformation, QueryInformationJobObject,
+    Foundation::HANDLE,
+    System::JobObjects::{
+        AssignProcessToJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+        JobObjectBasicAccountingInformation, QueryInformationJobObject,
+    },
 };
 use windows_spawn::Job;
 pub(super) const SHELL_JOB_ENV: &str = "FUNCTERM_PTY_SHELL_JOB";
@@ -21,8 +24,8 @@ pub(in crate::engine) fn attach(job: &Job, child: &dyn Child) -> Result<()> {
     let process = child
         .as_raw_handle()
         .context("shell child has no Windows process handle")?;
-    unsafe { AssignProcessToJobObject(job.as_handle().as_raw_handle(), process) }
-        .ok()
+    let job_handle = HANDLE(job.as_handle().as_raw_handle());
+    unsafe { AssignProcessToJobObject(job_handle, HANDLE(process)) }
         .context("failed to attach shell process to its containment Job")?;
     tracing::debug!(process_id = ?child.process_id(), "shell containment Job attached");
     Ok(())
@@ -38,14 +41,13 @@ pub(super) fn inherited_shell_job() -> Result<Job> {
     let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
     unsafe {
         QueryInformationJobObject(
-            Some(raw),
+            Some(HANDLE(raw)),
             JobObjectBasicAccountingInformation,
             core::ptr::from_mut(&mut accounting).cast(),
             u32::try_from(size_of_val(&accounting))?,
             None,
         )
     }
-    .ok()
     .context("invalid inherited shell Job handle")?;
     Job::from_handle(unsafe { OwnedHandle::from_raw_handle(raw) })
         .context("failed to adopt inherited shell Job")

@@ -33,17 +33,18 @@ pub(crate) fn terminal_output() -> Result<fs::File> {
 #[cfg(windows)]
 fn enable_virtual_terminal_output(output: &fs::File) -> Result<()> {
     use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::{ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, SetConsoleMode};
-    let handle = output.as_raw_handle();
-    let mut mode = 0;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        System::Console::{
+            CONSOLE_MODE, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, SetConsoleMode,
+        },
+    };
+    let handle = HANDLE(output.as_raw_handle());
+    let mut mode = CONSOLE_MODE::default();
     unsafe { GetConsoleMode(handle, &raw mut mode) }
-        .ok()
         .context("failed to read console output mode")?;
-    let virtual_terminal_mode = mode | u32::try_from(ENABLE_VIRTUAL_TERMINAL_PROCESSING)?;
-    unsafe { SetConsoleMode(handle, virtual_terminal_mode) }
-        .ok()
-        .context("failed to enable virtual terminal output")?;
-    Ok(())
+    unsafe { SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) }
+        .context("failed to enable virtual terminal output")
 }
 #[cfg(not(any(unix, windows)))]
 pub(super) fn attach_session_stdio(_command: &mut Command) -> Result<()> {

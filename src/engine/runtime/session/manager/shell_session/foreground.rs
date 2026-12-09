@@ -6,7 +6,6 @@ use crate::shell::ShellChoice;
 use crate::shell::frame::{ShellFrame, ShellRoute};
 use anyhow::{Context as _, Result, ensure};
 use std::path::PathBuf;
-
 impl ShellSession {
     pub(in crate::engine::runtime::session::manager) fn refresh_route(&self) -> Result<()> {
         let next = ShellRoute::read(&self.tab_root)?;

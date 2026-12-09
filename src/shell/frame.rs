@@ -4,7 +4,6 @@ use crate::runtime::protocol::EnvironmentSnapshot;
 use anyhow::{Context as _, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-
 pub(crate) const ACTIVE_ROUTE_FILE: &str = "active-shell.json";
 #[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct ShellFrame {

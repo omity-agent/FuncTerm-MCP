@@ -9,7 +9,6 @@ use anyhow::{Context as _, Result, ensure};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-
 pub(super) fn run(choice: ShellChoice, arguments: &[OsString]) -> Result<i32> {
     let started = Instant::now();
     let parent = ShellFrame::from_environment()?;

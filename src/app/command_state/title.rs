@@ -14,11 +14,10 @@ pub(super) fn restore(output: &mut impl Write, directory: &Path, stdio: bool) ->
 }
 #[cfg(windows)]
 fn apply(_output: &mut impl Write, title: &str) -> Result<()> {
-    use windows::Win32::SetConsoleTitleW;
+    use windows::Win32::System::Console::SetConsoleTitleW;
     use windows::core::PCWSTR;
     let wide_title: Vec<u16> = title.encode_utf16().chain(core::iter::once(0)).collect();
     unsafe { SetConsoleTitleW(PCWSTR(wide_title.as_ptr())) }
-        .ok()
         .context("failed to restore terminal title")
 }
 #[cfg(unix)]

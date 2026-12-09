@@ -8,7 +8,10 @@ use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, OwnedHandle};
 use std::sync::mpsc;
 use std::thread;
 #[cfg(windows)]
-use windows::Win32::{INFINITE, WAIT_FAILED, WAIT_OBJECT_0, WaitForSingleObject};
+use windows::Win32::{
+    Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0},
+    System::Threading::{INFINITE, WaitForSingleObject},
+};
 pub(super) fn monitor_child(
     child: &(dyn Child + Send + Sync),
     sender: mpsc::Sender<StartupEvent>,
@@ -42,17 +45,16 @@ fn observe_process(child: &(dyn Child + Send + Sync)) -> Result<OwnedHandle> {
 }
 #[cfg(windows)]
 fn wait_for_process(handle: OwnedHandle) -> Result<()> {
-    let windows_handle = handle.as_raw_handle();
-    let wait_result = unsafe { WaitForSingleObject(windows_handle, INFINITE) };
-    let wait_error = (wait_result == WAIT_FAILED).then(std::io::Error::last_os_error);
-    drop(handle);
-    if let Some(error) = wait_error {
-        return Err(error).context("failed to wait for shell process");
-    }
-    match wait_result {
-        result if result == WAIT_OBJECT_0.0.cast_unsigned() => Ok(()),
+    let wait_result = unsafe { WaitForSingleObject(HANDLE(handle.as_raw_handle()), INFINITE) };
+    let result = match wait_result {
+        WAIT_OBJECT_0 => Ok(()),
+        WAIT_FAILED => {
+            Err(std::io::Error::last_os_error()).context("failed to wait for shell process")
+        }
         unexpected => bail!("unexpected shell process wait result {unexpected:?}"),
-    }
+    };
+    drop(handle);
+    result
 }
 #[cfg(unix)]
 fn observe_process(child: &(dyn Child + Send + Sync)) -> Result<rustix::process::Pid> {

@@ -19,7 +19,8 @@ pub(super) fn command(executable: &str, arguments: &[OsString]) -> Command {
 #[cfg(windows)]
 pub(super) fn command(executable: &str, _arguments: &[OsString]) -> Command {
     use std::os::windows::{ffi::OsStringExt as _, process::CommandExt as _};
-    let raw = unsafe { windows::Win32::GetCommandLineW() };
+    use windows::Win32::System::Environment::GetCommandLineW;
+    let raw = unsafe { GetCommandLineW() };
     let wide = unsafe { raw.as_wide() };
     let mut quoted = false;
     let end = wide

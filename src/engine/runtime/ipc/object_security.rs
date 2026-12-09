@@ -5,7 +5,7 @@ use interprocess::os::windows::security_descriptor::{
 };
 use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use widestring::U16CString;
-use windows::Win32::{CreateMutexW, SECURITY_ATTRIBUTES};
+use windows::Win32::{Security::SECURITY_ATTRIBUTES, System::Threading::CreateMutexW};
 use windows::core::PCWSTR;
 pub(super) fn descriptor(settings: &IpcSettings) -> Result<SecurityDescriptor> {
     let label = U16CString::from_str(&settings.windows_security_label)
@@ -47,14 +47,11 @@ pub(super) fn create_mutex(name: &str, settings: &IpcSettings) -> Result<OwnedHa
     let global_name = U16CString::from_str(format!("Global\\{name}"))?;
     let handle = unsafe {
         CreateMutexW(
-            Some(core::ptr::from_ref(&attributes).cast_mut()),
+            Some(&raw const attributes),
             false,
             PCWSTR(global_name.as_ptr()),
         )
-    };
-    if handle.is_null() {
-        return Err(windows::core::Error::from_thread())
-            .context("failed to create secured Windows daemon mutex");
     }
-    Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+    .context("failed to create secured Windows daemon mutex")?;
+    Ok(unsafe { OwnedHandle::from_raw_handle(handle.0) })
 }
