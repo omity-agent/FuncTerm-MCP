@@ -76,7 +76,7 @@ pub(super) fn warn_if_high(warnings: &mut String, name: &str, usage: f64, thresh
     if usage.is_finite() && usage >= f64::from(threshold) {
         append_paragraph(
             warnings,
-            &format!("Host resource warning: {name} usage {usage:.1}% (threshold {threshold}%)."),
+            &format!("{name} usage: {usage:.1}%"),
         );
     }
 }

@@ -14,8 +14,6 @@ mod live_output;
 mod pagination;
 #[path = "mcp/presentation/policy_matrix.rs"]
 mod policy_matrix;
-#[path = "mcp/presentation/threshold_notes.rs"]
-mod threshold_notes;
 #[path = "mcp/wire/stdio_peer.rs"]
 mod wire;
 use itertools::Itertools as _;
