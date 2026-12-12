@@ -12,55 +12,55 @@ pub(in crate::shell) fn script(zsh: bool) -> String {
     };
     format!(
         r#"functerm_prepare_command() {{
-    @VAR_claim_error@="$("$@VAR_helper_path@" internal-claim-command --session-root "$FUNCTERM_SESSION_ROOT" --shell "$FUNCTERM_CURRENT_SHELL" --output-file "$FUNCTERM_FRAME_STATE/{receipt}" < /dev/null 2>&1)" || {{
-        builtin printf '%s\n' "$@VAR_claim_error@" >&2
+    claim_error_@VAR_SUFFIX@="$("$helper_path_@VAR_SUFFIX@" internal-claim-command --session-root "$FUNCTERM_SESSION_ROOT" --shell "$FUNCTERM_CURRENT_SHELL" --output-file "$FUNCTERM_FRAME_STATE/{receipt}" < /dev/null 2>&1)" || {{
+        builtin printf '%s\n' "$claim_error_@VAR_SUFFIX@" >&2
         return 1
     }}
     {{
-        IFS= read -r -d '' @VAR_command_id@ &&
-        IFS= read -r -d '' @VAR_native_directory@ &&
-        IFS= read -r -d '' @VAR_working_directory@ &&
-        IFS= read -r -d '' @VAR_separate_output@
-    }} < "$@VAR_receipt_path@" || return 1
-    @VAR_directory@="$@VAR_session_root_path@/{commands}/$@VAR_command_id@"
-    @VAR_working_directory@="$(functerm_posix_path "$@VAR_working_directory@")" || return 1
-    @VAR_stdout_file@="$@VAR_directory@/{stdout}"
-    @VAR_stderr_file@="$@VAR_directory@/{stderr}"
-    @VAR_previous_command_id@="${{{command_id_env}-}}"
-    @VAR_previous_command_directory@="${{{command_dir_env}-}}"
+        IFS= read -r -d '' command_id_@VAR_SUFFIX@ &&
+        IFS= read -r -d '' native_directory_@VAR_SUFFIX@ &&
+        IFS= read -r -d '' working_directory_@VAR_SUFFIX@ &&
+        IFS= read -r -d '' separate_output_@VAR_SUFFIX@
+    }} < "$receipt_path_@VAR_SUFFIX@" || return 1
+    directory_@VAR_SUFFIX@="$session_root_path_@VAR_SUFFIX@/{commands}/$command_id_@VAR_SUFFIX@"
+    working_directory_@VAR_SUFFIX@="$(functerm_posix_path "$working_directory_@VAR_SUFFIX@")" || return 1
+    stdout_file_@VAR_SUFFIX@="$directory_@VAR_SUFFIX@/{stdout}"
+    stderr_file_@VAR_SUFFIX@="$directory_@VAR_SUFFIX@/{stderr}"
+    previous_command_id_@VAR_SUFFIX@="${{{command_id_env}-}}"
+    previous_command_directory_@VAR_SUFFIX@="${{{command_dir_env}-}}"
     {previous_flags}
     {snapshot}
-    export {command_id_env}="$@VAR_command_id@"
-    export {command_dir_env}="$@VAR_directory@"
+    export {command_id_env}="$command_id_@VAR_SUFFIX@"
+    export {command_dir_env}="$directory_@VAR_SUFFIX@"
     functerm_ensure_shim_path || return 1
-    @VAR_script@="$(< "$@VAR_directory@/{source}")" || return 1
-    {cd} "$@VAR_working_directory@" || return 1
-    functerm_publish_start "$@VAR_command_id@" "$@VAR_native_directory@"
+    script_@VAR_SUFFIX@="$(< "$directory_@VAR_SUFFIX@/{source}")" || return 1
+    {cd} "$working_directory_@VAR_SUFFIX@" || return 1
+    functerm_publish_start "$command_id_@VAR_SUFFIX@" "$native_directory_@VAR_SUFFIX@"
 }}
 functerm_finish_command() {{
     {restore}
     if [ "$?" -ne 0 ]; then
         printf '%s\n' 'failed to restore shell shim path' >&2
-        @VAR_exit_code@=1
+        exit_code_@VAR_SUFFIX@=1
     fi
-    functerm_publish_done "$@VAR_command_id@" "$@VAR_exit_code@" "$@VAR_native_directory@" false || return 1
+    functerm_publish_done "$command_id_@VAR_SUFFIX@" "$exit_code_@VAR_SUFFIX@" "$native_directory_@VAR_SUFFIX@" false || return 1
     functerm_restore_command_environment \
-        "$@VAR_had_previous_command_id@" "$@VAR_previous_command_id@" \
-        "$@VAR_had_previous_command_directory@" "$@VAR_previous_command_directory@"
-    unset @VAR_command_id@ @VAR_native_directory@
-    return "$@VAR_exit_code@"
+        "$had_previous_command_id_@VAR_SUFFIX@" "$previous_command_id_@VAR_SUFFIX@" \
+        "$had_previous_command_directory_@VAR_SUFFIX@" "$previous_command_directory_@VAR_SUFFIX@"
+    unset command_id_@VAR_SUFFIX@ native_directory_@VAR_SUFFIX@
+    return "$exit_code_@VAR_SUFFIX@"
 }}
 if functerm_prepare_command; then
-    if [ "$@VAR_separate_output@" = 1 ]; then
+    if [ "$separate_output_@VAR_SUFFIX@" = 1 ]; then
         {{
-            functerm_restore_status "$@VAR_previous_status@"
-            builtin eval -- "$@VAR_script@"
-        }} >| "$@VAR_stdout_file@" 2>| "$@VAR_stderr_file@"
-        @VAR_exit_code@=$?
+            functerm_restore_status "$previous_status_@VAR_SUFFIX@"
+            builtin eval -- "$script_@VAR_SUFFIX@"
+        }} >| "$stdout_file_@VAR_SUFFIX@" 2>| "$stderr_file_@VAR_SUFFIX@"
+        exit_code_@VAR_SUFFIX@=$?
     else
-        functerm_restore_status "$@VAR_previous_status@"
-        builtin eval -- "$@VAR_script@"
-        @VAR_exit_code@=$?
+        functerm_restore_status "$previous_status_@VAR_SUFFIX@"
+        builtin eval -- "$script_@VAR_SUFFIX@"
+        exit_code_@VAR_SUFFIX@=$?
     fi
     functerm_finish_command
 fi
@@ -72,8 +72,8 @@ fi
         source = COMMAND_FILE,
         command_id_env = COMMAND_ID_ENV,
         command_dir_env = COMMAND_DIRECTORY_ENV,
-        previous_flags = dialect.previous_flags().replace("local ", ""),
-        snapshot = variables::posix_environment_snapshot().replace("local ", ""),
+        previous_flags = dialect.previous_flags(),
+        snapshot = variables::posix_environment_snapshot(),
         restore = variables::posix_environment_restore(),
         cd = dialect.cd(),
     )

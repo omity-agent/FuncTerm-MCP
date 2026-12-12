@@ -2,7 +2,7 @@ use super::ShellChoice;
 use crate::contract::{EXECUTABLE_NAME, HELPER_EXECUTABLE_ENV};
 use crate::engine::privileges::ShellIdentity;
 use crate::runtime::config::{DAEMON_SERVICE_NAME_ENV, Settings};
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::runtime::protocol::{EnvironmentSnapshot, environment_name_equals};
 use anyhow::{Context as _, Result};
 use fs_err as fs;
 use std::ffi::{OsStr, OsString};
@@ -46,18 +46,14 @@ pub(crate) fn environment(
     session_root: &Path,
     shim_dir: &Path,
     current_shell: ShellChoice,
-    inherited: &EnvironmentSnapshot,
+    inherited: EnvironmentSnapshot,
     cwd: &Path,
     identity: &ShellIdentity,
 ) -> Result<ManagedEnvironment> {
-    let executable = current_shell.executable_path(settings, inherited, cwd, identity)?;
+    let executable = current_shell.executable_path(settings, &inherited, cwd, identity)?;
     let current_exe = std::env::current_exe().context("failed to resolve current executable")?;
     let inherited_shim = inherited.value(SHIM_DIR_ENV);
-    let path = prepend_path(
-        shim_dir,
-        inherited.value(PATH_ENV),
-        inherited_shim.as_deref(),
-    )?;
+    let path = prepend_path(shim_dir, inherited.value(PATH_ENV), inherited_shim)?;
     let mut env = vec![
         (OsString::from(PATH_ENV), path),
         (
@@ -81,7 +77,7 @@ pub(crate) fn environment(
         let resolved = if shell == current_shell {
             Ok(executable.clone())
         } else {
-            shell.executable_path(settings, inherited, cwd, identity)
+            shell.executable_path(settings, &inherited, cwd, identity)
         };
         if let Ok(resolved_path) = resolved {
             env.push((
@@ -90,11 +86,8 @@ pub(crate) fn environment(
             ));
         }
     }
-    let mut inherited_env = inherited
-        .variables()
-        .into_iter()
-        .filter(|pair| !is_managed_name(&pair.0))
-        .collect::<Vec<_>>();
+    let mut inherited_env = inherited.into_variables();
+    inherited_env.retain(|pair| !is_managed_name(&pair.0));
     inherited_env.extend(env);
     Ok(ManagedEnvironment {
         variables: inherited_env,
@@ -145,14 +138,16 @@ pub(super) fn set_environment_value(
 }
 fn prepend_path(
     shim_dir: &Path,
-    inherited_path: Option<OsString>,
+    inherited_path: Option<&OsStr>,
     inherited_shim: Option<&OsStr>,
 ) -> Result<OsString> {
     let mut parts = vec![shim_dir.as_os_str().to_owned()];
     if let Some(path) = inherited_path {
         parts.extend(
-            std::env::split_paths(&path)
-                .filter(|entry| !inherited_shim.is_some_and(|old| path_equals(entry, old)))
+            std::env::split_paths(path)
+                .filter(|entry| {
+                    !inherited_shim.is_some_and(|old| path_equals(entry, Path::new(old)))
+                })
                 .map(std::path::PathBuf::into_os_string),
         );
     }
@@ -160,26 +155,17 @@ fn prepend_path(
 }
 fn is_managed_name(name: &OsStr) -> bool {
     environment_name_equals(name, PATH_ENV)
-        || PROTECTED_ENVIRONMENT_NAMES
-            .iter()
-            .any(|expected| environment_name_equals(name, expected))
-        || [COMMAND_ID_ENV, COMMAND_DIRECTORY_ENV]
-            .iter()
-            .any(|expected| environment_name_equals(name, expected))
+        || protected_environment_names().any(|expected| environment_name_equals(name, expected))
 }
-#[cfg(windows)]
-fn environment_name_equals(actual: &OsStr, expected: &str) -> bool {
-    actual.eq_ignore_ascii_case(expected)
+pub(super) fn protected_environment_names() -> impl Iterator<Item = &'static str> {
+    PROTECTED_ENVIRONMENT_NAMES
+        .into_iter()
+        .chain([COMMAND_ID_ENV, COMMAND_DIRECTORY_ENV])
 }
-#[cfg(not(windows))]
-fn environment_name_equals(actual: &OsStr, expected: &str) -> bool {
-    actual == expected
-}
-#[cfg(windows)]
-fn path_equals(actual: &Path, expected: &OsStr) -> bool {
-    actual.as_os_str().eq_ignore_ascii_case(expected)
-}
-#[cfg(not(windows))]
-fn path_equals(actual: &Path, expected: &OsStr) -> bool {
-    actual.as_os_str() == expected
+pub(super) fn path_equals(left: &Path, right: &Path) -> bool {
+    if cfg!(windows) {
+        left.as_os_str().eq_ignore_ascii_case(right.as_os_str())
+    } else {
+        left.as_os_str() == right.as_os_str()
+    }
 }

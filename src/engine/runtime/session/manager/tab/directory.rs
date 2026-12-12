@@ -5,10 +5,6 @@ use alloc::sync::Arc;
 use anyhow::{Result, bail};
 use core::time::Duration;
 use dashmap::DashMap;
-const ID_ALPHABET: [char; 36] = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
-    'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
-];
 #[derive(Default)]
 pub(in crate::engine::runtime::session::manager) struct TabDirectory {
     tabs: DashMap<String, Arc<Tab>>,
@@ -107,7 +103,7 @@ impl TabDirectory {
     }
     fn next_id(&self, prefix: &str) -> String {
         loop {
-            let id = format!("{prefix}{}", nanoid::nanoid!(12, &ID_ALPHABET));
+            let id = format!("{prefix}{}", crate::contract::random_suffix());
             if !self.tabs.contains_key(&id) && !self.commands.contains_key(&id) {
                 return id;
             }

@@ -16,9 +16,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "ahash"
-version = "0.8.16"
+version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3ca8d1551af9c10613a1d38022524dc2ea76206f87b36e9d273bbe8e3e8d05"
+checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "getrandom 0.4.4",
@@ -396,7 +396,7 @@ dependencies = [
  "cc",
  "cfg-if",
  "constant_time_eq",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.3.2",
 ]
 
 [[package]]
@@ -471,7 +471,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "bytestring"
 version = "1.6.1"
-source = "git+https://github.com/actix/actix-net#3ffd207a783f73478c4f4b6a91ceb6b9957ad9f5"
+source = "git+https://github.com/actix/actix-net#d81cbfd1af07e6e0f07a06fe3a171ca40027f5c6"
 dependencies = [
  "bytes",
  "serde_core",
@@ -479,9 +479,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.13.0"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -517,7 +517,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.3.2",
  "rand_core 0.10.1",
 ]
 
@@ -624,9 +624,9 @@ dependencies = [
 
 [[package]]
 name = "cpufeatures"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -1021,7 +1021,7 @@ dependencies = [
 [[package]]
 name = "filedescriptor"
 version = "0.8.3"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "libc",
  "thiserror 2.0.21 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -1030,9 +1030,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "finl_unicode"
@@ -1294,12 +1294,13 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gpuviewer-core"
-version = "0.2.2"
-source = "git+https://github.com/singhpratech/gpuviewer#b7d2ba173e3a4a9e6f36e4a4c96299f6109e3060"
+version = "0.3.0"
+source = "git+https://github.com/singhpratech/gpuviewer#653bfa7424cae62a8eef407810874c2a29f6a6da"
 dependencies = [
  "libc",
  "nvml-wrapper",
  "serde",
+ "serde_json",
  "windows 0.62.2",
 ]
 
@@ -1420,9 +1421,9 @@ checksum = "15cdd26707701c53297e2fa6afb323d55fbc1d0810c3aec078ae3ef0424c3c15"
 
 [[package]]
 name = "hybrid-array"
-version = "0.4.15"
+version = "0.4.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "typenum",
 ]
@@ -1449,9 +1450,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.21"
+version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1466,6 +1467,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
+ "sync_wrapper",
  "tokio",
  "tower-service",
  "tracing 0.1.44 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -1623,9 +1625,9 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
@@ -2026,9 +2028,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.5"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "log",
@@ -2038,9 +2040,9 @@ dependencies = [
 
 [[package]]
 name = "moxcms"
-version = "0.8.1"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
@@ -2630,7 +2632,7 @@ dependencies = [
 [[package]]
 name = "portable-pty"
 version = "0.9.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "anyhow",
  "bitflags 1.3.2",
@@ -2687,9 +2689,9 @@ dependencies = [
 
 [[package]]
 name = "privdrop"
-version = "0.5.7"
+version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "454e2cdcd17f5b868a2f600b14660c1af558b85b69540b15ddc6b0a890d5b7f0"
+checksum = "2586809afcbf4dae6f8f4056e45f12f87d8d0470c6c2f66575678abc709a803a"
 dependencies = [
  "libc",
  "nix 0.30.1",
@@ -2766,9 +2768,9 @@ dependencies = [
 
 [[package]]
 name = "pxfm"
-version = "0.1.30"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+checksum = "5688da11ccf90d77535f99e6ea6db13c1c8930cfd0f48a28e00127750724006d"
 
 [[package]]
 name = "qoi"
@@ -3093,8 +3095,8 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.12.1"
-source = "git+https://github.com/modelcontextprotocol/rust-sdk#650f7bb4c09719cbf03c9e17c9d8753e1040d9a5"
+version = "3.13.0"
+source = "git+https://github.com/modelcontextprotocol/rust-sdk#0bc8613e84cdab13a6b3f76621a5dcfed876a271"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3129,8 +3131,8 @@ dependencies = [
 
 [[package]]
 name = "rmcp-macros"
-version = "3.12.1"
-source = "git+https://github.com/modelcontextprotocol/rust-sdk#650f7bb4c09719cbf03c9e17c9d8753e1040d9a5"
+version = "3.13.0"
+source = "git+https://github.com/modelcontextprotocol/rust-sdk#0bc8613e84cdab13a6b3f76621a5dcfed876a271"
 dependencies = [
  "darling 0.24.1",
  "proc-macro2",
@@ -3239,7 +3241,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "semver"
 version = "1.0.28"
-source = "git+https://github.com/dtolnay/semver#280ebcb6edac3aa4cdc545dbff8a26c5ac4861fe"
+source = "git+https://github.com/dtolnay/semver#9e60e4c214ce1d6df47e0db031eb5bf9453789d4"
 
 [[package]]
 name = "serde"
@@ -3316,9 +3318,9 @@ dependencies = [
 
 [[package]]
 name = "serial2"
-version = "0.2.39"
+version = "0.2.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c924c7ef58d1fb741cfecb65b9b38a9e049841edd1e419544089f0cbb5a127e7"
+checksum = "8e087a5520aa9f127dd61c694d679370e9eef3c3e44dd3888cff7bb5fd31f571"
 dependencies = [
  "cfg-if",
  "libc",
@@ -3343,7 +3345,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.3.2",
  "digest 0.11.3",
 ]
 
@@ -3434,9 +3436,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "siphasher"
-version = "1.0.4"
+version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
+checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "slab"
@@ -3452,9 +3454,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "socket2"
-version = "0.6.5"
+version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -3700,7 +3702,7 @@ dependencies = [
 [[package]]
 name = "termwiz"
 version = "0.24.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -3839,9 +3841,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.54.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
 dependencies = [
  "bytes",
  "libc",
@@ -4001,35 +4003,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
  "pin-project-lite",
- "tracing-attributes 0.1.31 (registry+https://github.com/rust-lang/crates.io-index)",
- "tracing-core 0.1.36 (registry+https://github.com/rust-lang/crates.io-index)",
+ "tracing-attributes 0.1.32 (registry+https://github.com/rust-lang/crates.io-index)",
+ "tracing-core 0.1.37 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
 name = "tracing"
 version = "0.1.44"
-source = "git+https://github.com/tokio-rs/tracing#8d4d4d6ceaba222a1fcf94d98f030d2970a26611"
+source = "git+https://github.com/tokio-rs/tracing#501518429e224776e5b1d93f00f857d2ffd581a4"
 dependencies = [
  "pin-project-lite",
- "tracing-attributes 0.1.31 (git+https://github.com/tokio-rs/tracing)",
- "tracing-core 0.1.36 (git+https://github.com/tokio-rs/tracing)",
+ "tracing-attributes 0.1.32 (git+https://github.com/tokio-rs/tracing)",
+ "tracing-core 0.1.37 (git+https://github.com/tokio-rs/tracing)",
 ]
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
+version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
-source = "git+https://github.com/tokio-rs/tracing#8d4d4d6ceaba222a1fcf94d98f030d2970a26611"
+version = "0.1.32"
+source = "git+https://github.com/tokio-rs/tracing#501518429e224776e5b1d93f00f857d2ffd581a4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4038,17 +4040,14 @@ dependencies = [
 
 [[package]]
 name = "tracing-core"
-version = "0.1.36"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
-dependencies = [
- "once_cell",
-]
+checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "tracing-core"
-version = "0.1.36"
-source = "git+https://github.com/tokio-rs/tracing#8d4d4d6ceaba222a1fcf94d98f030d2970a26611"
+version = "0.1.37"
+source = "git+https://github.com/tokio-rs/tracing#501518429e224776e5b1d93f00f857d2ffd581a4"
 dependencies = [
  "valuable",
 ]
@@ -4056,17 +4055,17 @@ dependencies = [
 [[package]]
 name = "tracing-log"
 version = "0.2.0"
-source = "git+https://github.com/tokio-rs/tracing#8d4d4d6ceaba222a1fcf94d98f030d2970a26611"
+source = "git+https://github.com/tokio-rs/tracing#501518429e224776e5b1d93f00f857d2ffd581a4"
 dependencies = [
  "log",
  "once_cell",
- "tracing-core 0.1.36 (git+https://github.com/tokio-rs/tracing)",
+ "tracing-core 0.1.37 (git+https://github.com/tokio-rs/tracing)",
 ]
 
 [[package]]
 name = "tracing-subscriber"
 version = "0.3.23"
-source = "git+https://github.com/tokio-rs/tracing#8d4d4d6ceaba222a1fcf94d98f030d2970a26611"
+source = "git+https://github.com/tokio-rs/tracing#501518429e224776e5b1d93f00f857d2ffd581a4"
 dependencies = [
  "matchers",
  "nu-ansi-term",
@@ -4076,7 +4075,7 @@ dependencies = [
  "smallvec",
  "thread_local",
  "tracing 0.1.44 (git+https://github.com/tokio-rs/tracing)",
- "tracing-core 0.1.36 (git+https://github.com/tokio-rs/tracing)",
+ "tracing-core 0.1.37 (git+https://github.com/tokio-rs/tracing)",
  "tracing-log",
 ]
 
@@ -4195,7 +4194,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vtparse"
 version = "0.7.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "utf8parse",
 ]
@@ -4308,7 +4307,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wezterm-bidi"
 version = "0.2.3"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "log",
  "wezterm-dynamic",
@@ -4317,7 +4316,7 @@ dependencies = [
 [[package]]
 name = "wezterm-blob-leases"
 version = "0.1.1"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "getrandom 0.3.4",
  "log",
@@ -4329,7 +4328,7 @@ dependencies = [
 [[package]]
 name = "wezterm-cell"
 version = "0.1.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "finl_unicode",
  "image",
@@ -4348,7 +4347,7 @@ dependencies = [
 [[package]]
 name = "wezterm-char-props"
 version = "0.1.3"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "phf",
  "serde",
@@ -4358,7 +4357,7 @@ dependencies = [
 [[package]]
 name = "wezterm-color-types"
 version = "0.3.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "csscolorparser",
  "deltae",
@@ -4370,7 +4369,7 @@ dependencies = [
 [[package]]
 name = "wezterm-dynamic"
 version = "0.2.1"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "log",
  "ordered-float",
@@ -4382,7 +4381,7 @@ dependencies = [
 [[package]]
 name = "wezterm-dynamic-derive"
 version = "0.1.1"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4392,7 +4391,7 @@ dependencies = [
 [[package]]
 name = "wezterm-escape-parser"
 version = "0.1.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "base64 0.22.1",
  "bitflags 2.13.2",
@@ -4418,7 +4417,7 @@ dependencies = [
 [[package]]
 name = "wezterm-input-types"
 version = "0.1.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "bitflags 1.3.2",
  "euclid",
@@ -4429,7 +4428,7 @@ dependencies = [
 [[package]]
 name = "wezterm-surface"
 version = "0.1.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "bitflags 2.13.2",
  "fancy-regex",
@@ -4450,7 +4449,7 @@ dependencies = [
 [[package]]
 name = "wezterm-term"
 version = "0.1.0"
-source = "git+https://github.com/wezterm/wezterm#b3ad8bfe8d733c12059e79cb1788d9debc0802ec"
+source = "git+https://github.com/wezterm/wezterm#01821526971234923bc13a67bb3296556b56260f"
 dependencies = [
  "anyhow",
  "bitflags 1.3.2",
@@ -4585,7 +4584,7 @@ dependencies = [
 [[package]]
 name = "windows"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-collections 0.101.0 (git+https://github.com/microsoft/windows-rs)",
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
@@ -4616,7 +4615,7 @@ dependencies = [
 [[package]]
 name = "windows-collections"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
@@ -4669,7 +4668,7 @@ dependencies = [
 [[package]]
 name = "windows-core"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-implement 0.101.0 (git+https://github.com/microsoft/windows-rs)",
  "windows-interface 0.101.0 (git+https://github.com/microsoft/windows-rs)",
@@ -4703,7 +4702,7 @@ dependencies = [
 [[package]]
 name = "windows-future"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
  "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
@@ -4735,7 +4734,7 @@ dependencies = [
 [[package]]
 name = "windows-implement"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4767,7 +4766,7 @@ dependencies = [
 [[package]]
 name = "windows-interface"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4789,7 +4788,7 @@ checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
 [[package]]
 name = "windows-link"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 
 [[package]]
 name = "windows-numerics"
@@ -4813,7 +4812,7 @@ dependencies = [
 [[package]]
 name = "windows-numerics"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
@@ -4831,7 +4830,7 @@ dependencies = [
 [[package]]
 name = "windows-reference"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
  "windows-time 0.101.0 (git+https://github.com/microsoft/windows-rs)",
@@ -4840,7 +4839,7 @@ dependencies = [
 [[package]]
 name = "windows-registry"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
  "windows-result 0.101.0 (git+https://github.com/microsoft/windows-rs)",
@@ -4877,7 +4876,7 @@ dependencies = [
 [[package]]
 name = "windows-result"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
@@ -4912,7 +4911,7 @@ dependencies = [
 [[package]]
 name = "windows-strings"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
@@ -4981,7 +4980,7 @@ dependencies = [
 [[package]]
 name = "windows-threading"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
@@ -4998,7 +4997,7 @@ dependencies = [
 [[package]]
 name = "windows-time"
 version = "0.101.0"
-source = "git+https://github.com/microsoft/windows-rs#0ac578e045b59c383da5a27d6e28a3332ba9cb5c"
+source = "git+https://github.com/microsoft/windows-rs#aa3011378184e1ea0bdf80217bce87fae1b1d6e3"
 dependencies = [
  "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]

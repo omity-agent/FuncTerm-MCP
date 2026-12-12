@@ -35,8 +35,7 @@ pub(crate) fn query(
         .env_clear()
         .envs(
             environment
-                .variables()
-                .into_iter()
+                .iter()
                 .filter(|entry| !entry.0.as_encoded_bytes().starts_with(b"=")),
         )
         .stdin(Stdio::null())
@@ -120,7 +119,7 @@ pub(crate) fn query(
             .args(parameters)
             .current_dir(cwd)
             .env_clear()
-            .envs(environment.variables())
+            .envs(environment.iter())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

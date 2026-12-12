@@ -10,7 +10,7 @@ use crate::runtime::protocol::EnvironmentSnapshot;
 use crate::runtime::session::observation::PathWatch;
 use crate::runtime::session::terminal::{Terminal, start_reader};
 use crate::runtime::temp;
-use crate::shell::frame::{ACTIVE_ROUTE_FILE, ShellFrame};
+use crate::shell::frame::{ACTIVE_ROUTE_FILE, READY_FILE, ShellFrame};
 use crate::shell::{ShellChoice, shims};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
@@ -53,7 +53,7 @@ impl ShellLauncher {
         starting_shell: ShellChoice,
         load_profile: bool,
         elevated: bool,
-        client_environment: &EnvironmentSnapshot,
+        client_environment: EnvironmentSnapshot,
     ) -> Result<Arc<ShellSession>> {
         let startup_timeout =
             Duration::try_from_secs_f64(self.settings.shell_startup_timeout_seconds)
@@ -87,8 +87,9 @@ impl ShellLauncher {
         let mut workspace_watch =
             PathWatch::new(&command_root, RecursiveMode::Recursive, |event| {
                 event.paths.iter().any(|path| {
-                    path.file_name()
-                        .is_some_and(|name| name == RELEASED_FILE || name == ACTIVE_ROUTE_FILE)
+                    path.file_name().is_some_and(|name| {
+                        name == RELEASED_FILE || name == ACTIVE_ROUTE_FILE || name == READY_FILE
+                    })
                 })
             })?;
         workspace_watch.watch(&tab_state, RecursiveMode::NonRecursive)?;
@@ -110,7 +111,7 @@ impl ShellLauncher {
             tab_root,
             load_profile,
             self.settings.shell_ignore_style,
-            &EnvironmentSnapshot::from_variables(variables),
+            EnvironmentSnapshot::from_variables(variables),
         )?;
         let size = PtySize {
             rows: self.settings.terminal_rows,
@@ -143,12 +144,10 @@ impl ShellLauncher {
                 return Err(error);
             }
         };
-        let startup_events = startup::StartupEvents::new();
-        let reader_worker = match start_reader(
-            Arc::clone(&screen),
-            spawned.reader,
-            startup_events.reader_exit_notifier(),
-        ) {
+        let reader_events = workspace_watch.events();
+        let reader_worker = match start_reader(Arc::clone(&screen), spawned.reader, move || {
+            reader_events.notify();
+        }) {
             Ok(worker) => worker,
             Err(error) => {
                 process::cleanup(child.as_mut(), "unregistered shell child");
@@ -159,7 +158,7 @@ impl ShellLauncher {
             .route(route)
             .cwd(starting_directory.to_path_buf())
             .writer(writer)
-            .screen(Arc::clone(&screen))
+            .screen(screen)
             .command_root(command_root)
             .workspace_watch(workspace_watch)
             .tab_root(tab_root.to_path_buf())
@@ -171,8 +170,7 @@ impl ShellLauncher {
             .directory(Some(directory))
             .build();
         let _startup_master = spawned.master;
-        startup_events
-            .wait(session.startup_child(), &ready_file, &screen, startup_timeout)
+        startup::wait(&mut session, &ready_file, startup_timeout)
             .with_context(|| {
                 format!(
                     "failed to initialize {} at {executable}",

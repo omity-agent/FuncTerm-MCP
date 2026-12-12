@@ -38,7 +38,7 @@ fn initialization_script(context: StartupContext<'_>) -> Result<String> {
         .environment
         .value(SESSION_ROOT_ENV)
         .context("missing NuShell session root")?;
-    let commands = Path::new(&session_root).join(SESSION_COMMANDS_DIRECTORY);
+    let commands = Path::new(session_root).join(SESSION_COMMANDS_DIRECTORY);
     let command_root = source_constant(&commands);
     let style = if context.ignore_shell_style {
         "$env.NO_COLOR = '1'
@@ -59,7 +59,7 @@ $env.config.shell_integration = { osc2: false, osc7: false, osc8: false, osc9_9:
         ""
     };
     let initialization = format!(
-        "{}\n$env.{CURRENT_SHELL_ENV} = 'nu'\nconst {command_root} = {}\nlet @VAR_active_command@ = {}\nlet @VAR_helper_path@ = $env.FUNCTERM_HELPER_EXECUTABLE\n{}\n{}\ncd {}\nensure_nushell_shims\n$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {{ functerm_begin }})\n$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {{ functerm_finish }})\n'' | save --force --raw {}\n",
+        "{}\n$env.{CURRENT_SHELL_ENV} = 'nu'\nconst {command_root} = {}\nlet active_command_@VAR_SUFFIX@ = {}\nlet helper_path_@VAR_SUFFIX@ = $env.FUNCTERM_HELPER_EXECUTABLE\n{}\n{}\ncd {}\nensure_nushell_shims\n$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {{ functerm_begin }})\n$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {{ functerm_finish }})\n'' | save --force --raw {}\n",
         startup_environment(crate::shell::ShellChoice::NuShell, context.environment)?,
         quote::nushell_path(&commands)?,
         quote::nushell_path(&context.ready_file.with_file_name("active-command.nuon"))?,

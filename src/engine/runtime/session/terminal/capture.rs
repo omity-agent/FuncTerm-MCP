@@ -1,7 +1,7 @@
 use super::{rendering::CommandScreen, transcript::RenderedOutput};
 use crate::runtime::session::observation::wait_until;
 use alloc::sync::Arc;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use bytestring::ByteString;
 use core::time::Duration;
 use event_listener::Event;
@@ -122,18 +122,19 @@ impl CommandCapture {
         title.clone_into(&mut state.title);
         true
     }
-    pub(super) fn observe_prompt(&self, cwd: &str) {
+    pub(super) fn observe_prompt(&self, cwd: &str) -> Result<()> {
         let mut state = self.state.lock();
         if !matches!(state.phase, CapturePhase::Active(_)) {
-            return;
+            return Ok(());
         }
-        state.prompt_cwd = Some(cwd.to_owned());
         state.prompt_revision = state
             .prompt_revision
             .checked_add(1)
-            .unwrap_or_else(|| panic!("terminal prompt revision overflowed"));
+            .context("terminal prompt revision overflowed")?;
+        state.prompt_cwd = Some(cwd.to_owned());
         drop(state);
         self.changed.notify(usize::MAX);
+        Ok(())
     }
     pub(in crate::engine::runtime::session) async fn wait_prompt(
         &self,

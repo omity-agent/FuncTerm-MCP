@@ -5,4 +5,4 @@ pub(crate) mod temp;
 mod terminal;
 pub(crate) use manager::Manager;
 mod observation;
-pub(crate) use observation::wait_for_path;
+pub(crate) use observation::{PathWatch, wait_for_path};

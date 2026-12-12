@@ -40,12 +40,12 @@ impl which::sys::Sys for SnapshotSystem<'_> {
         self.real.env_split_paths(paths)
     }
     fn env_path(&self) -> Option<OsString> {
-        self.environment.value("PATH")
+        self.environment.value("PATH").map(OsStr::to_owned)
     }
     fn env_path_ext(&self) -> Option<OsString> {
         #[cfg(windows)]
         {
-            self.environment.value("PATHEXT")
+            self.environment.value("PATHEXT").map(OsStr::to_owned)
         }
         #[cfg(not(windows))]
         {

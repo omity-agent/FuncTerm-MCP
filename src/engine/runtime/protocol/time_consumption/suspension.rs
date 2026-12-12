@@ -1,87 +1,80 @@
-use super::collector::Collector;
-use core::cell::RefCell;
-use core::future::Future;
-use core::pin::Pin;
-use core::task::{Context, Poll};
+use super::collector::{Collector, ProcessingTime};
+use anyhow::{Context as _, Result};
+use core::cell::Cell;
+use core::future::{Future, poll_fn};
+use core::pin::pin;
 use core::time::Duration;
 use std::time::Instant;
-std::thread_local! {
-    static ACTIVE: RefCell<Option<Span>> = const { RefCell::new(None) };
+
+tokio::task_local! {
+    static ACTIVE: Span;
 }
 struct Span {
     collector: Collector,
-    excluded: Duration,
+    excluded: Cell<Duration>,
 }
-struct Guard {
-    previous: Option<Span>,
-    started: Instant,
-    worker: bool,
+pub(crate) fn current() -> Option<Collector> {
+    ACTIVE.try_with(|span| span.collector.clone()).ok()
 }
-impl Guard {
-    fn enter(collector: Collector, worker: bool) -> Self {
-        Self {
-            previous: ACTIVE.replace(Some(Span {
-                collector,
-                excluded: Duration::ZERO,
-            })),
-            started: Instant::now(),
-            worker,
-        }
+fn measure<T>(collector: Collector, worker: bool, operation: impl FnOnce() -> T) -> Result<T> {
+    let span = Span {
+        collector,
+        excluded: Cell::default(),
+    };
+    ACTIVE.sync_scope(span, || {
+        let started = Instant::now();
+        let output = operation();
+        let elapsed = started.elapsed();
+        ACTIVE.with(|active| {
+            let processing = elapsed
+                .checked_sub(active.excluded.get())
+                .context("excluded time exceeds processing span")?;
+            active.collector.record(processing, worker)?;
+            Ok(output)
+        })
+    })
+}
+pub(crate) fn blocking<T>(
+    collector: Option<Collector>,
+    operation: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    match collector {
+        Some(active) => measure(active, true, operation)?,
+        None => operation(),
     }
 }
-impl Drop for Guard {
-    fn drop(&mut self) {
-        let elapsed = self.started.elapsed();
-        let span = ACTIVE
-            .replace(self.previous.take())
-            .unwrap_or_else(|| panic!("missing processing span"));
-        let processing = elapsed
-            .checked_sub(span.excluded)
-            .unwrap_or_else(|| panic!("excluded time exceeds processing span"));
-        span.collector.record(processing, self.worker);
-    }
-}
-pub(super) fn current() -> Option<Collector> {
-    ACTIVE.with_borrow(|active| active.as_ref().map(|span| span.collector.clone()))
-}
-pub(crate) fn blocking<T>(collector: Option<Collector>, operation: impl FnOnce() -> T) -> T {
-    let _guard = collector.map(|value| Guard::enter(value, true));
-    operation()
-}
-pub(crate) fn exclude<T>(operation: impl FnOnce() -> T) -> T {
-    if current().is_none() {
-        return operation();
-    }
-    let started = Instant::now();
+pub(crate) fn exclude<T>(operation: impl FnOnce() -> T) -> Result<T> {
+    let Ok(started) = ACTIVE.try_with(|_| Instant::now()) else {
+        return Ok(operation());
+    };
     let output = operation();
-    ACTIVE.with_borrow_mut(|active| {
-        let span = active
-            .as_mut()
-            .unwrap_or_else(|| panic!("missing excluded processing span"));
-        span.excluded = span
-            .excluded
-            .checked_add(started.elapsed())
-            .unwrap_or_else(|| panic!("excluded processing time overflow"));
-    });
-    output
+    let elapsed = started.elapsed();
+    ACTIVE.with(|span| {
+        span.excluded.set(
+            span.excluded
+                .get()
+                .checked_add(elapsed)
+                .context("excluded processing time overflow")?,
+        );
+        Ok(output)
+    })
 }
-pub(super) struct Tracked<F> {
-    future: Pin<Box<F>>,
-    collector: Collector,
-}
-impl<F> Tracked<F> {
-    pub(super) fn new(future: F, collector: Collector) -> Self {
-        Self {
-            future: Box::pin(future),
-            collector,
-        }
+pub(crate) async fn capture<F>(
+    enabled: bool,
+    future: F,
+) -> Result<(F::Output, Option<ProcessingTime>)>
+where
+    F: Future,
+{
+    if !enabled {
+        return Ok((future.await, None));
     }
-}
-impl<F: Future> Future for Tracked<F> {
-    type Output = F::Output;
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let tracked = self.get_mut();
-        let _guard = Guard::enter(tracked.collector.clone(), false);
-        tracked.future.as_mut().poll(cx)
-    }
+    let collector = Collector::default();
+    let mut pinned = pin!(future);
+    let output = poll_fn(|cx| {
+        let polled = measure(collector.clone(), false, || pinned.as_mut().poll(cx))?;
+        polled.map(Ok::<_, anyhow::Error>)
+    })
+    .await?;
+    Ok((output, Some(collector.snapshot())))
 }

@@ -1,32 +1,32 @@
-pub(super) const SCRIPT: &str = r#"const @VAR_renderInput@ = @VAR_server@.output.write.bind(@VAR_server@.output);
-@VAR_server@.output = new Proxy(@VAR_server@.output, {
-    get(@VAR_target@, @VAR_property@) {
-        const @VAR_value@ = Reflect.get(@VAR_target@, @VAR_property@, @VAR_target@);
-        if (@VAR_property@ !== "write") return typeof @VAR_value@ === "function" ? @VAR_value@.bind(@VAR_target@) : @VAR_value@;
-        return (@VAR_chunk@, ...@VAR_args@) => {
-            if (@VAR_activeCommand@?.readingInput) {
-                if (@VAR_inputDepth@ === 0) return @VAR_renderInput@(@VAR_chunk@, ...@VAR_args@);
-                const @VAR_callback@ = @VAR_args@.at(-1);
-                if (typeof @VAR_callback@ === "function") @VAR_callback@();
+pub(super) const SCRIPT: &str = r#"const renderInput_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.output.write.bind(server_@VAR_SUFFIX@.output);
+server_@VAR_SUFFIX@.output = new Proxy(server_@VAR_SUFFIX@.output, {
+    get(target_@VAR_SUFFIX@, property_@VAR_SUFFIX@) {
+        const value_@VAR_SUFFIX@ = Reflect.get(target_@VAR_SUFFIX@, property_@VAR_SUFFIX@, target_@VAR_SUFFIX@);
+        if (property_@VAR_SUFFIX@ !== "write") return typeof value_@VAR_SUFFIX@ === "function" ? value_@VAR_SUFFIX@.bind(target_@VAR_SUFFIX@) : value_@VAR_SUFFIX@;
+        return (chunk_@VAR_SUFFIX@, ...args_@VAR_SUFFIX@) => {
+            if (activeCommand_@VAR_SUFFIX@?.readingInput) {
+                if (inputDepth_@VAR_SUFFIX@ === 0) return renderInput_@VAR_SUFFIX@(chunk_@VAR_SUFFIX@, ...args_@VAR_SUFFIX@);
+                const callback_@VAR_SUFFIX@ = args_@VAR_SUFFIX@.at(-1);
+                if (typeof callback_@VAR_SUFFIX@ === "function") callback_@VAR_SUFFIX@();
                 return true;
             }
-            return @VAR_value@.call(@VAR_target@, @VAR_chunk@, ...@VAR_args@);
+            return value_@VAR_SUFFIX@.call(target_@VAR_SUFFIX@, chunk_@VAR_SUFFIX@, ...args_@VAR_SUFFIX@);
         };
     }
 });
-const @VAR_forwardInput@ = @VAR_server@.write.bind(@VAR_server@);
-@VAR_server@.write = (...@VAR_args@) => {
-    @VAR_inputDepth@ += 1;
-    if (@VAR_activeCommand@) @VAR_activeCommand@.readingInput = true;
+const forwardInput_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.write.bind(server_@VAR_SUFFIX@);
+server_@VAR_SUFFIX@.write = (...args_@VAR_SUFFIX@) => {
+    inputDepth_@VAR_SUFFIX@ += 1;
+    if (activeCommand_@VAR_SUFFIX@) activeCommand_@VAR_SUFFIX@.readingInput = true;
     try {
-        return @VAR_forwardInput@(...@VAR_args@);
+        return forwardInput_@VAR_SUFFIX@(...args_@VAR_SUFFIX@);
     } finally {
-        @VAR_inputDepth@ -= 1;
+        inputDepth_@VAR_SUFFIX@ -= 1;
     }
 };
-@VAR_server@.prependListener("line", () => {
-    if (@VAR_activeCommand@) @VAR_activeCommand@.readingInput = false;
+server_@VAR_SUFFIX@.prependListener("line", () => {
+    if (activeCommand_@VAR_SUFFIX@) activeCommand_@VAR_SUFFIX@.readingInput = false;
 });
-@VAR_server@.on("line", () => {
-    if (@VAR_activeCommand@) @VAR_activeCommand@.readingInput = true;
+server_@VAR_SUFFIX@.on("line", () => {
+    if (activeCommand_@VAR_SUFFIX@) activeCommand_@VAR_SUFFIX@.readingInput = true;
 });"#;

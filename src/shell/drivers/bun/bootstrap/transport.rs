@@ -1,10 +1,10 @@
-pub(super) const BOUNDARY: &str = r#"const @VAR_streamBoundary@ = (@VAR_phase@, @VAR_command@, @VAR_completion@ = {}) => {
-    const @VAR_frame@ = Buffer.from(JSON.stringify({
-        phase: @VAR_phase@, id: @VAR_command@.id, ...@VAR_completion@
+pub(super) const BOUNDARY: &str = r#"const streamBoundary_@VAR_SUFFIX@ = (phase_@VAR_SUFFIX@, command_@VAR_SUFFIX@, completion_@VAR_SUFFIX@ = {}) => {
+    const frame_@VAR_SUFFIX@ = Buffer.from(JSON.stringify({
+        phase: phase_@VAR_SUFFIX@, id: command_@VAR_SUFFIX@.id, ...completion_@VAR_SUFFIX@
     })).toString("base64");
-    const @VAR_bytes@ = Buffer.from(`\x1b]9998;FuncTerm;${@VAR_frame@}\x07`);
-    @VAR_writeSync@(1, @VAR_bytes@);
-    @VAR_writeSync@(2, @VAR_bytes@);
+    const bytes_@VAR_SUFFIX@ = Buffer.from(`\x1b]9998;FuncTerm;${frame_@VAR_SUFFIX@}\x07`);
+    writeSync_@VAR_SUFFIX@(1, bytes_@VAR_SUFFIX@);
+    writeSync_@VAR_SUFFIX@(2, bytes_@VAR_SUFFIX@);
 };"#;
 pub(super) const HOST: &str = r#"import { openSync, closeSync, appendFileSync, writeSync } from "node:fs";
 import { join } from "node:path";

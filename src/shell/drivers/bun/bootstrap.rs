@@ -7,164 +7,165 @@ pub(super) const fn host_script() -> &'static str {
     transport::HOST
 }
 pub(super) fn script(cwd: &str, ready: &str) -> String {
+    let protected = crate::shell::wrappers::quoted_protected_environment_names();
     let bootstrap = format!(
-        r#"import {{ spawnSync as @VAR_spawnSync@ }} from "node:child_process";
-			import {{ existsSync as @VAR_existsSync@, readFileSync as @VAR_readFileSync@, watch as @VAR_watch@, writeFileSync as @VAR_writeFileSync@, writeSync as @VAR_writeSync@ }} from "node:fs";
-	import {{ join as @VAR_join@, delimiter as @VAR_delimiter@ }} from "node:path";
-	import {{ Recoverable as @VAR_Recoverable@, start as @VAR_start@ }} from "node:repl";
-	import {{ format as @VAR_format@, inspect as @VAR_inspect@ }} from "node:util";
+        r#"import {{ spawnSync as spawnSync_@VAR_SUFFIX@ }} from "node:child_process";
+			import {{ existsSync as existsSync_@VAR_SUFFIX@, readFileSync as readFileSync_@VAR_SUFFIX@, watch as watch_@VAR_SUFFIX@, writeFileSync as writeFileSync_@VAR_SUFFIX@, writeSync as writeSync_@VAR_SUFFIX@ }} from "node:fs";
+	import {{ join as join_@VAR_SUFFIX@, delimiter as delimiter_@VAR_SUFFIX@ }} from "node:path";
+	import {{ Recoverable as Recoverable_@VAR_SUFFIX@, start as start_@VAR_SUFFIX@ }} from "node:repl";
+	import {{ format as format_@VAR_SUFFIX@, inspect as inspect_@VAR_SUFFIX@ }} from "node:util";
 	process.chdir({cwd});
 	process.env.FUNCTERM_CURRENT_SHELL = "bun";
-		const @VAR_server@ = @VAR_start@({{ prompt: "> " }});
-		@VAR_server@.context.console = console;
-	const @VAR_evaluate@ = @VAR_server@.eval;
-	let @VAR_activeCommand@;
-	let @VAR_dispatching@ = false;
-	let @VAR_inputDepth@ = 0;
-	let @VAR_pendingEvaluations@ = 0;
-		let @VAR_deferredPrompt@;
-		let @VAR_evaluationReturned@ = false;
+		const server_@VAR_SUFFIX@ = start_@VAR_SUFFIX@({{ prompt: "> " }});
+		server_@VAR_SUFFIX@.context.console = console;
+	const evaluate_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.eval;
+	let activeCommand_@VAR_SUFFIX@;
+	let dispatching_@VAR_SUFFIX@ = false;
+	let inputDepth_@VAR_SUFFIX@ = 0;
+	let pendingEvaluations_@VAR_SUFFIX@ = 0;
+		let deferredPrompt_@VAR_SUFFIX@;
+		let evaluationReturned_@VAR_SUFFIX@ = false;
 			{echo_control}
-		const @VAR_runHelper@ = (@VAR_args@, @VAR_capture@ = false) => {{
-	    const @VAR_helper@ = process.env.{helper_env};
-	    if (!@VAR_helper@) throw new Error("{helper_env} is not set");
-		    const @VAR_result@ = @VAR_spawnSync@(@VAR_helper@, @VAR_args@, {{ env: process.env, stdio: @VAR_capture@ ? "pipe" : "inherit", encoding: "utf8" }});
-	    if (@VAR_result@.error) throw @VAR_result@.error;
-		    if (@VAR_result@.status !== 0) throw new Error(`FuncTerm helper exited with ${{@VAR_result@.status}}: ${{@VAR_result@.stderr ?? ""}}`);
-		    return @VAR_result@.stdout;
+		const runHelper_@VAR_SUFFIX@ = (args_@VAR_SUFFIX@, capture_@VAR_SUFFIX@ = false) => {{
+	    const helper_@VAR_SUFFIX@ = process.env.{helper_env};
+	    if (!helper_@VAR_SUFFIX@) throw new Error("{helper_env} is not set");
+		    const result_@VAR_SUFFIX@ = spawnSync_@VAR_SUFFIX@(helper_@VAR_SUFFIX@, args_@VAR_SUFFIX@, {{ env: process.env, stdio: capture_@VAR_SUFFIX@ ? "pipe" : "inherit", encoding: "utf8" }});
+	    if (result_@VAR_SUFFIX@.error) throw result_@VAR_SUFFIX@.error;
+		    if (result_@VAR_SUFFIX@.status !== 0) throw new Error(`FuncTerm helper exited with ${{result_@VAR_SUFFIX@.status}}: ${{result_@VAR_SUFFIX@.stderr ?? ""}}`);
+		    return result_@VAR_SUFFIX@.stdout;
 	}};
-	const @VAR_prependShimPath@ = () => {{
-	    const @VAR_shim@ = process.env.FUNCTERM_SHIM_DIR;
-	    if (!@VAR_shim@) return;
-	    process.env.PATH = [@VAR_shim@, ...(process.env.PATH ?? "").split(@VAR_delimiter@).filter(@VAR_value@ => @VAR_value@ && @VAR_value@ !== @VAR_shim@)].join(@VAR_delimiter@);
+	const prependShimPath_@VAR_SUFFIX@ = () => {{
+	    const shim_@VAR_SUFFIX@ = process.env.FUNCTERM_SHIM_DIR;
+	    if (!shim_@VAR_SUFFIX@) return;
+	    process.env.PATH = [shim_@VAR_SUFFIX@, ...(process.env.PATH ?? "").split(delimiter_@VAR_SUFFIX@).filter(value_@VAR_SUFFIX@ => value_@VAR_SUFFIX@ && value_@VAR_SUFFIX@ !== shim_@VAR_SUFFIX@)].join(delimiter_@VAR_SUFFIX@);
 	}};
 	{output_capture}
-	const @VAR_restoreEnvironment@ = (@VAR_name@, @VAR_value@) => @VAR_value@ === undefined ? delete process.env[@VAR_name@] : process.env[@VAR_name@] = @VAR_value@;
-		const @VAR_finishCommand@ = (@VAR_exitCode@ = undefined) => {{
-	    const @VAR_command@ = @VAR_activeCommand@;
-		    if (!@VAR_command@) return;
-		    @VAR_activeCommand@ = undefined;
-	    @VAR_server@.writer = @VAR_command@.previousWriter;
-	    const @VAR_elapsed@ = `${{Math.max(1, Math.ceil(performance.now() - @VAR_command@.started))}}ms`;
-            Object.assign(process.env, @VAR_command@.protectedEnvironment);
-		    @VAR_prependShimPath@();
-                            @VAR_streamBoundary@("end", @VAR_command@, {{ exitCode: @VAR_exitCode@ ?? (@VAR_command@.failed ? 1 : 0), shellExit: @VAR_exitCode@ !== undefined, elapsed: @VAR_elapsed@, cwd: process.cwd() }});
-	    @VAR_restoreEnvironment@("{command_id_env}", @VAR_command@.previousId);
-	    @VAR_restoreEnvironment@("{command_directory_env}", @VAR_command@.previousDirectory);
+	const restoreEnvironment_@VAR_SUFFIX@ = (name_@VAR_SUFFIX@, value_@VAR_SUFFIX@) => value_@VAR_SUFFIX@ === undefined ? delete process.env[name_@VAR_SUFFIX@] : process.env[name_@VAR_SUFFIX@] = value_@VAR_SUFFIX@;
+		const finishCommand_@VAR_SUFFIX@ = (exitCode_@VAR_SUFFIX@ = undefined) => {{
+	    const command_@VAR_SUFFIX@ = activeCommand_@VAR_SUFFIX@;
+		    if (!command_@VAR_SUFFIX@) return;
+		    activeCommand_@VAR_SUFFIX@ = undefined;
+	    server_@VAR_SUFFIX@.writer = command_@VAR_SUFFIX@.previousWriter;
+	    const elapsed_@VAR_SUFFIX@ = `${{Math.max(1, Math.ceil(performance.now() - command_@VAR_SUFFIX@.started))}}ms`;
+            Object.assign(process.env, command_@VAR_SUFFIX@.protectedEnvironment);
+		    prependShimPath_@VAR_SUFFIX@();
+                            streamBoundary_@VAR_SUFFIX@("end", command_@VAR_SUFFIX@, {{ exitCode: exitCode_@VAR_SUFFIX@ ?? (command_@VAR_SUFFIX@.failed ? 1 : 0), shellExit: exitCode_@VAR_SUFFIX@ !== undefined, elapsed: elapsed_@VAR_SUFFIX@, cwd: process.cwd() }});
+	    restoreEnvironment_@VAR_SUFFIX@("{command_id_env}", command_@VAR_SUFFIX@.previousId);
+	    restoreEnvironment_@VAR_SUFFIX@("{command_directory_env}", command_@VAR_SUFFIX@.previousDirectory);
 	}};
-	const @VAR_displayPrompt@ = @VAR_server@.displayPrompt.bind(@VAR_server@);
-	@VAR_server@.displayPrompt = (...@VAR_args@) => {{
-	    const @VAR_nativeError@ = @VAR_activeCommand@ && @VAR_server@.context._error !== @VAR_activeCommand@.previousError;
-	    if (@VAR_nativeError@) {{
-	        @VAR_activeCommand@.failed = true;
-	        @VAR_pendingEvaluations@ = 0;
-	        @VAR_evaluationReturned@ = true;
+	const displayPrompt_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.displayPrompt.bind(server_@VAR_SUFFIX@);
+	server_@VAR_SUFFIX@.displayPrompt = (...args_@VAR_SUFFIX@) => {{
+	    const nativeError_@VAR_SUFFIX@ = activeCommand_@VAR_SUFFIX@ && server_@VAR_SUFFIX@.context._error !== activeCommand_@VAR_SUFFIX@.previousError;
+	    if (nativeError_@VAR_SUFFIX@) {{
+	        activeCommand_@VAR_SUFFIX@.failed = true;
+	        pendingEvaluations_@VAR_SUFFIX@ = 0;
+	        evaluationReturned_@VAR_SUFFIX@ = true;
 	    }}
-	    if (@VAR_activeCommand@ && (@VAR_inputDepth@ > 0 || @VAR_pendingEvaluations@ > 0 || !@VAR_evaluationReturned@)) {{
-	        @VAR_deferredPrompt@ = @VAR_args@;
+	    if (activeCommand_@VAR_SUFFIX@ && (inputDepth_@VAR_SUFFIX@ > 0 || pendingEvaluations_@VAR_SUFFIX@ > 0 || !evaluationReturned_@VAR_SUFFIX@)) {{
+	        deferredPrompt_@VAR_SUFFIX@ = args_@VAR_SUFFIX@;
 	        return;
 	    }}
-	    @VAR_finishCommand@();
-	    return @VAR_displayPrompt@(...@VAR_args@);
+	    finishCommand_@VAR_SUFFIX@();
+	    return displayPrompt_@VAR_SUFFIX@(...args_@VAR_SUFFIX@);
 	}};
-	const @VAR_finishDeferredPrompt@ = () => {{
-	    if (!@VAR_activeCommand@ || @VAR_inputDepth@ > 0 || @VAR_pendingEvaluations@ > 0 || !@VAR_evaluationReturned@ || !@VAR_deferredPrompt@) return;
-	    const @VAR_args@ = @VAR_deferredPrompt@;
-	    @VAR_deferredPrompt@ = undefined;
-	    @VAR_finishCommand@();
-	    @VAR_displayPrompt@(...@VAR_args@);
+	const finishDeferredPrompt_@VAR_SUFFIX@ = () => {{
+	    if (!activeCommand_@VAR_SUFFIX@ || inputDepth_@VAR_SUFFIX@ > 0 || pendingEvaluations_@VAR_SUFFIX@ > 0 || !evaluationReturned_@VAR_SUFFIX@ || !deferredPrompt_@VAR_SUFFIX@) return;
+	    const args_@VAR_SUFFIX@ = deferredPrompt_@VAR_SUFFIX@;
+	    deferredPrompt_@VAR_SUFFIX@ = undefined;
+	    finishCommand_@VAR_SUFFIX@();
+	    displayPrompt_@VAR_SUFFIX@(...args_@VAR_SUFFIX@);
 	}};
-	@VAR_server@.eval = (@VAR_source@, @VAR_context@, @VAR_file@, @VAR_callback@) => {{
-	    if (@VAR_activeCommand@) @VAR_activeCommand@.readingInput = false;
-	    @VAR_pendingEvaluations@ += 1;
-	    let @VAR_callbackCalled@ = false;
-		    const @VAR_finishEvaluation@ = (@VAR_error@, @VAR_value@) => {{
-		        if (@VAR_callbackCalled@) return;
-		        @VAR_callbackCalled@ = true;
-		        if (@VAR_activeCommand@) @VAR_activeCommand@.readingInput = false;
-	        if (@VAR_activeCommand@ && @VAR_error@ instanceof @VAR_Recoverable@ && @VAR_inputDepth@ > 0) {{
-	            @VAR_activeCommand@.readingInput = true;
-	        }} else if (@VAR_activeCommand@ && @VAR_error@) {{
-	            @VAR_activeCommand@.failed = true;
+	server_@VAR_SUFFIX@.eval = (source_@VAR_SUFFIX@, context_@VAR_SUFFIX@, file_@VAR_SUFFIX@, callback_@VAR_SUFFIX@) => {{
+	    if (activeCommand_@VAR_SUFFIX@) activeCommand_@VAR_SUFFIX@.readingInput = false;
+	    pendingEvaluations_@VAR_SUFFIX@ += 1;
+	    let callbackCalled_@VAR_SUFFIX@ = false;
+		    const finishEvaluation_@VAR_SUFFIX@ = (error_@VAR_SUFFIX@, value_@VAR_SUFFIX@) => {{
+		        if (callbackCalled_@VAR_SUFFIX@) return;
+		        callbackCalled_@VAR_SUFFIX@ = true;
+		        if (activeCommand_@VAR_SUFFIX@) activeCommand_@VAR_SUFFIX@.readingInput = false;
+	        if (activeCommand_@VAR_SUFFIX@ && error_@VAR_SUFFIX@ instanceof Recoverable_@VAR_SUFFIX@ && inputDepth_@VAR_SUFFIX@ > 0) {{
+	            activeCommand_@VAR_SUFFIX@.readingInput = true;
+	        }} else if (activeCommand_@VAR_SUFFIX@ && error_@VAR_SUFFIX@) {{
+	            activeCommand_@VAR_SUFFIX@.failed = true;
 	        }}
-	        @VAR_pendingEvaluations@ -= 1;
-	        @VAR_callback@(@VAR_error@, @VAR_value@);
-	        if (@VAR_activeCommand@ && @VAR_inputDepth@ > 0) @VAR_activeCommand@.readingInput = true;
-	        @VAR_finishDeferredPrompt@();
+	        pendingEvaluations_@VAR_SUFFIX@ -= 1;
+	        callback_@VAR_SUFFIX@(error_@VAR_SUFFIX@, value_@VAR_SUFFIX@);
+	        if (activeCommand_@VAR_SUFFIX@ && inputDepth_@VAR_SUFFIX@ > 0) activeCommand_@VAR_SUFFIX@.readingInput = true;
+	        finishDeferredPrompt_@VAR_SUFFIX@();
 	    }};
 	    try {{
-	        const @VAR_returned@ = @VAR_evaluate@.call(@VAR_server@, @VAR_source@, @VAR_context@, @VAR_file@, @VAR_finishEvaluation@);
-	        if (@VAR_returned@ && typeof @VAR_returned@.then === "function") {{
-	            @VAR_returned@.then(@VAR_value@ => @VAR_finishEvaluation@(null, @VAR_value@), @VAR_error@ => @VAR_finishEvaluation@(@VAR_error@));
+	        const returned_@VAR_SUFFIX@ = evaluate_@VAR_SUFFIX@.call(server_@VAR_SUFFIX@, source_@VAR_SUFFIX@, context_@VAR_SUFFIX@, file_@VAR_SUFFIX@, finishEvaluation_@VAR_SUFFIX@);
+	        if (returned_@VAR_SUFFIX@ && typeof returned_@VAR_SUFFIX@.then === "function") {{
+	            returned_@VAR_SUFFIX@.then(value_@VAR_SUFFIX@ => finishEvaluation_@VAR_SUFFIX@(null, value_@VAR_SUFFIX@), error_@VAR_SUFFIX@ => finishEvaluation_@VAR_SUFFIX@(error_@VAR_SUFFIX@));
 	        }}
 	    }} finally {{
-	        @VAR_evaluationReturned@ = true;
-	        @VAR_finishDeferredPrompt@();
+	        evaluationReturned_@VAR_SUFFIX@ = true;
+	        finishDeferredPrompt_@VAR_SUFFIX@();
 	    }}
 	}};
-		@VAR_server@.on("exit", () => {{
-		    @VAR_watcher@.close();
+		server_@VAR_SUFFIX@.on("exit", () => {{
+		    watcher_@VAR_SUFFIX@.close();
 		}});
-		process.on("exit", @VAR_exitCode@ => @VAR_finishCommand@(@VAR_exitCode@));
-        const @VAR_stateDirectory@ = process.env.FUNCTERM_FRAME_STATE;
-	const @VAR_dispatchFile@ = @VAR_join@(@VAR_stateDirectory@, "{dispatch_file}");
-	const @VAR_dispatch@ = () => {{
-	    if (@VAR_dispatching@ || @VAR_activeCommand@) return;
-	    @VAR_dispatching@ = true;
+		process.on("exit", exitCode_@VAR_SUFFIX@ => finishCommand_@VAR_SUFFIX@(exitCode_@VAR_SUFFIX@));
+        const stateDirectory_@VAR_SUFFIX@ = process.env.FUNCTERM_FRAME_STATE;
+	const dispatchFile_@VAR_SUFFIX@ = join_@VAR_SUFFIX@(stateDirectory_@VAR_SUFFIX@, "{dispatch_file}");
+	const dispatch_@VAR_SUFFIX@ = () => {{
+	    if (dispatching_@VAR_SUFFIX@ || activeCommand_@VAR_SUFFIX@) return;
+	    dispatching_@VAR_SUFFIX@ = true;
 	    try {{
-		        const @VAR_receipt@ = JSON.parse(@VAR_runHelper@(["internal-claim-command", "--session-root", process.env.FUNCTERM_SESSION_ROOT, "--shell", "bun"], true));
-		        const @VAR_commandId@ = @VAR_receipt@.command_id;
-		        const @VAR_directory@ = @VAR_receipt@.directory;
-                const @VAR_source@ = @VAR_readFileSync@(@VAR_join@(@VAR_directory@, "{command_file}"), "utf8");
-		        const @VAR_workingDirectory@ = @VAR_receipt@.working_directory;
-	        const @VAR_previousId@ = process.env.{command_id_env};
-	        const @VAR_previousDirectory@ = process.env.{command_directory_env};
-                const @VAR_protectedEnvironment@ = Object.fromEntries(
-                    Object.entries(process.env).filter(([@VAR_name@]) => [@BUN_PROTECTED_ENVIRONMENT@].includes(@VAR_name@.toUpperCase()))
+		        const receipt_@VAR_SUFFIX@ = JSON.parse(runHelper_@VAR_SUFFIX@(["internal-claim-command", "--session-root", process.env.FUNCTERM_SESSION_ROOT, "--shell", "bun"], true));
+		        const commandId_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@.command_id;
+		        const directory_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@.directory;
+                const source_@VAR_SUFFIX@ = readFileSync_@VAR_SUFFIX@(join_@VAR_SUFFIX@(directory_@VAR_SUFFIX@, "{command_file}"), "utf8");
+		        const workingDirectory_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@.working_directory;
+	        const previousId_@VAR_SUFFIX@ = process.env.{command_id_env};
+	        const previousDirectory_@VAR_SUFFIX@ = process.env.{command_directory_env};
+                const protectedEnvironment_@VAR_SUFFIX@ = Object.fromEntries(
+                    Object.entries(process.env).filter(([name_@VAR_SUFFIX@]) => [{protected}].includes(name_@VAR_SUFFIX@.toUpperCase()))
                 );
-	        const @VAR_previousError@ = @VAR_server@.context._error;
-	        process.env.{command_id_env} = @VAR_commandId@;
-	        process.env.{command_directory_env} = @VAR_directory@;
-	        @VAR_prependShimPath@();
-	        process.chdir(@VAR_workingDirectory@);
-	        @VAR_runHelper@(["internal-write-start", "--command-id", @VAR_commandId@, "--directory", @VAR_directory@]);
-	        const @VAR_previousWriter@ = @VAR_server@.writer;
-	        if (@VAR_receipt@.separate_output) @VAR_server@.writer = @VAR_value@ => @VAR_inspect@(@VAR_value@, {{ ...@VAR_previousWriter@.options, colors: false }});
-	        @VAR_activeCommand@ = {{
-				id: @VAR_commandId@, directory: @VAR_directory@, output: @VAR_directory@,
-	            previousId: @VAR_previousId@, previousDirectory: @VAR_previousDirectory@,
-	            protectedEnvironment: @VAR_protectedEnvironment@,
-	            previousError: @VAR_previousError@, previousWriter: @VAR_previousWriter@,
+	        const previousError_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.context._error;
+	        process.env.{command_id_env} = commandId_@VAR_SUFFIX@;
+	        process.env.{command_directory_env} = directory_@VAR_SUFFIX@;
+	        prependShimPath_@VAR_SUFFIX@();
+	        process.chdir(workingDirectory_@VAR_SUFFIX@);
+	        runHelper_@VAR_SUFFIX@(["internal-write-start", "--command-id", commandId_@VAR_SUFFIX@, "--directory", directory_@VAR_SUFFIX@]);
+	        const previousWriter_@VAR_SUFFIX@ = server_@VAR_SUFFIX@.writer;
+	        if (receipt_@VAR_SUFFIX@.separate_output) server_@VAR_SUFFIX@.writer = value_@VAR_SUFFIX@ => inspect_@VAR_SUFFIX@(value_@VAR_SUFFIX@, {{ ...previousWriter_@VAR_SUFFIX@.options, colors: false }});
+	        activeCommand_@VAR_SUFFIX@ = {{
+				id: commandId_@VAR_SUFFIX@, directory: directory_@VAR_SUFFIX@, output: directory_@VAR_SUFFIX@,
+	            previousId: previousId_@VAR_SUFFIX@, previousDirectory: previousDirectory_@VAR_SUFFIX@,
+	            protectedEnvironment: protectedEnvironment_@VAR_SUFFIX@,
+	            previousError: previousError_@VAR_SUFFIX@, previousWriter: previousWriter_@VAR_SUFFIX@,
 		            started: performance.now(), failed: false, readingInput: true,
 			        }};
-			        @VAR_streamBoundary@("start", @VAR_activeCommand@);
-		        @VAR_evaluationReturned@ = true;
-                    @VAR_inputDepth@ += 1;
+			        streamBoundary_@VAR_SUFFIX@("start", activeCommand_@VAR_SUFFIX@);
+		        evaluationReturned_@VAR_SUFFIX@ = true;
+                    inputDepth_@VAR_SUFFIX@ += 1;
                     try {{
-                        @VAR_server@.emit("line", @VAR_source@);
+                        server_@VAR_SUFFIX@.emit("line", source_@VAR_SUFFIX@);
                     }} finally {{
-                        @VAR_inputDepth@ -= 1;
+                        inputDepth_@VAR_SUFFIX@ -= 1;
                     }}
-	        @VAR_finishDeferredPrompt@();
-	        @VAR_server@.resume();
-	    }} catch (@VAR_error@) {{
-	        console.error(@VAR_error@);
-	        @VAR_server@.close();
+	        finishDeferredPrompt_@VAR_SUFFIX@();
+	        server_@VAR_SUFFIX@.resume();
+	    }} catch (error_@VAR_SUFFIX@) {{
+	        console.error(error_@VAR_SUFFIX@);
+	        server_@VAR_SUFFIX@.close();
 	    }} finally {{
-	        @VAR_dispatching@ = false;
+	        dispatching_@VAR_SUFFIX@ = false;
 	    }}
 	}};
-	const @VAR_watcher@ = @VAR_watch@(@VAR_stateDirectory@, () => {{
-	    if (!@VAR_existsSync@(@VAR_dispatchFile@)) return;
+	const watcher_@VAR_SUFFIX@ = watch_@VAR_SUFFIX@(stateDirectory_@VAR_SUFFIX@, () => {{
+	    if (!existsSync_@VAR_SUFFIX@(dispatchFile_@VAR_SUFFIX@)) return;
 	    try {{
-	        @VAR_dispatch@();
-	    }} catch (@VAR_error@) {{
-	        console.error(@VAR_error@);
-	        @VAR_server@.close();
+	        dispatch_@VAR_SUFFIX@();
+	    }} catch (error_@VAR_SUFFIX@) {{
+	        console.error(error_@VAR_SUFFIX@);
+	        server_@VAR_SUFFIX@.close();
 	    }}
 	}});
-	@VAR_server@.resume();
-	@VAR_writeFileSync@({ready}, "");
+	server_@VAR_SUFFIX@.resume();
+	writeFileSync_@VAR_SUFFIX@({ready}, "");
 "#,
         helper_env = HELPER_EXECUTABLE_ENV,
         dispatch_file = DISPATCH_FILE,
@@ -174,9 +175,5 @@ pub(super) fn script(cwd: &str, ready: &str) -> String {
         output_capture = transport::BOUNDARY,
         echo_control = echo_control::SCRIPT,
     );
-    let protected = bootstrap.replace(
-        "@BUN_PROTECTED_ENVIRONMENT@",
-        &crate::shell::wrappers::quoted_protected_environment_names(),
-    );
-    crate::shell::wrappers::VariableNamespace::new().render(&protected)
+    crate::shell::wrappers::VariableNamespace::new().render(&bootstrap)
 }

@@ -70,7 +70,8 @@ impl ServerHandler for McpServer {
                 }
                 self.tool_router.call(call).await
             })
-            .await;
+            .await
+            .map_err(internal_error)?;
         output::processing(response?, processing)
     }
 }
@@ -97,9 +98,10 @@ pub(crate) async fn run(
     output_mode: Option<OutputMode>,
 ) -> Result<()> {
     super::init_diagnostics(&settings.diagnostics_filter)?;
-    let service = McpServer::new(settings, privilege_mode, output_mode, Backend::Ipc)?
+    McpServer::new(settings, privilege_mode, output_mode, Backend::Ipc)?
         .serve(rmcp::transport::stdio())
+        .await?
+        .waiting()
         .await?;
-    service.waiting().await?;
     Ok(())
 }

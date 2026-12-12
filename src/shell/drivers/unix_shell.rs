@@ -29,12 +29,12 @@ pub(super) fn bash_startup(context: StartupContext<'_>) -> Result<DriverStartup>
     printf '%s\n' 'FuncTerm: disabling errexit to preserve command completion reporting' >&2
     builtin set +o errexit
 fi
-@VAR_aliases_enabled@=0
-if builtin shopt -q expand_aliases; then @VAR_aliases_enabled@=1; fi
+aliases_enabled_@VAR_SUFFIX@=0
+if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
     builtin shopt -u expand_aliases
     builtin bind '"\C-j": accept-line'
     "#;
-    let restore = "if builtin test \"$@VAR_aliases_enabled@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset @VAR_aliases_enabled@\n";
+    let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
     let initialization = initialization_script(context, "bash", &bash_wrapper(), ">", restore)?;
     let style = if context.ignore_shell_style {
         BASH_PLAIN_STYLE
@@ -59,9 +59,9 @@ if builtin shopt -q expand_aliases; then @VAR_aliases_enabled@=1; fi
 pub(super) fn zsh_startup(context: StartupContext<'_>) -> Result<DriverStartup> {
     let init_path = context.startup_directory.join(".zshrc");
     let namespace = VariableNamespace::new();
-    let original_zdotdir = context.environment.value("ZDOTDIR");
-    let original = original_zdotdir
-        .as_deref()
+    let original = context
+        .environment
+        .value("ZDOTDIR")
         .map(|value| {
             value
                 .to_str()
@@ -76,7 +76,7 @@ pub(super) fn zsh_startup(context: StartupContext<'_>) -> Result<DriverStartup> 
         "builtin unsetopt globalrcs\n"
     };
     let env_script = format!(
-        "{original}{env_profile}builtin typeset -g @VAR_user_zdotdir@=\"${{ZDOTDIR-}}\"\nbuiltin typeset -g @VAR_zdotdir_set@=\"${{ZDOTDIR+x}}\"\nbuiltin export ZDOTDIR={}\nbuiltin setopt rcs\n",
+        "{original}{env_profile}builtin typeset -g user_zdotdir_@VAR_SUFFIX@=\"${{ZDOTDIR-}}\"\nbuiltin typeset -g zdotdir_set_@VAR_SUFFIX@=\"${{ZDOTDIR+x}}\"\nbuiltin export ZDOTDIR={}\nbuiltin setopt rcs\n",
         quote::posix_string(&quote::native_path(context.startup_directory)?),
     );
     fs_err::write(
@@ -89,14 +89,14 @@ pub(super) fn zsh_startup(context: StartupContext<'_>) -> Result<DriverStartup> 
         ""
     };
     let guard = format!(
-        "if builtin test \"$@VAR_zdotdir_set@\" = x; then\n    builtin export ZDOTDIR=\"$@VAR_user_zdotdir@\"\nelse\n    builtin unset ZDOTDIR\nfi\nbuiltin unset @VAR_user_zdotdir@ @VAR_zdotdir_set@\n{rc_profile}{style}builtin typeset @VAR_aliases_enabled@=0\nif [[ -o aliases ]]; then @VAR_aliases_enabled@=1; fi\nbuiltin setopt noaliases\nbuiltin bindkey '^J' accept-line\n",
+        "if builtin test \"$zdotdir_set_@VAR_SUFFIX@\" = x; then\n    builtin export ZDOTDIR=\"$user_zdotdir_@VAR_SUFFIX@\"\nelse\n    builtin unset ZDOTDIR\nfi\nbuiltin unset user_zdotdir_@VAR_SUFFIX@ zdotdir_set_@VAR_SUFFIX@\n{rc_profile}{style}builtin typeset aliases_enabled_@VAR_SUFFIX@=0\nif [[ -o aliases ]]; then aliases_enabled_@VAR_SUFFIX@=1; fi\nbuiltin setopt noaliases\nbuiltin bindkey '^J' accept-line\n",
         style = if context.ignore_shell_style {
             ZSH_PLAIN_STYLE
         } else {
             ""
         },
     );
-    let restore = "if builtin test \"$@VAR_aliases_enabled@\" = 1; then builtin setopt aliases; fi\nbuiltin unset @VAR_aliases_enabled@\n";
+    let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin setopt aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
     let initialization = initialization_script(context, "zsh", &zsh_wrapper(), ">|", restore)?;
     fs_err::write(
         &init_path,
@@ -144,7 +144,7 @@ fn initialization_script(
         crate::shell::ShellChoice::Zsh
     };
     let initialization = format!(
-        "{}\nexport {CURRENT_SHELL_ENV}={shell}\n{wrapper}\n{restore_options}@VAR_cwd@=$(functerm_posix_path {}) || exit 1\n@VAR_ready_file@=$(functerm_posix_path {}) || exit 1\nbuiltin cd \"$@VAR_cwd@\"\n: {overwrite} \"$@VAR_ready_file@\"\n",
+        "{}\nexport {CURRENT_SHELL_ENV}={shell}\n{wrapper}\n{restore_options}cwd_@VAR_SUFFIX@=$(functerm_posix_path {}) || exit 1\nready_file_@VAR_SUFFIX@=$(functerm_posix_path {}) || exit 1\nbuiltin cd \"$cwd_@VAR_SUFFIX@\"\n: {overwrite} \"$ready_file_@VAR_SUFFIX@\"\n",
         startup_environment(choice, context.environment)?,
         quote::posix_string(&quote::native_path(context.cwd)?),
         quote::posix_string(&quote::native_path(context.ready_file)?)

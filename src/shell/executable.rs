@@ -40,15 +40,15 @@ pub(super) fn select_available_executable(
                 .into_iter()
                 .flatten()
         })
-        .filter(|path| {
-            match is_rejected_executable(choice, path, inherited_shim.as_deref(), environment) {
+        .filter(
+            |path| match is_rejected_executable(choice, path, inherited_shim, environment) {
                 Ok(rejected) => !rejected,
                 Err(error) => {
                     tracing::debug!(?path, %error, "executable inspection failed");
                     false
                 }
-            }
-        });
+            },
+        );
     if choice == ShellChoice::PowerShell {
         return powershell_version::select(matches, cwd, environment, identity);
     }
@@ -88,16 +88,8 @@ fn is_inherited_shim(path: &Path, inherited_shim: Option<&OsStr>) -> Result<bool
     let Some(parent) = path.parent() else {
         return Ok(false);
     };
-    let configured_shim = PathBuf::from(shim_dir);
-    Ok(path_equals(parent, &configured_shim) || same_file(parent, &configured_shim))
-}
-#[cfg(windows)]
-fn path_equals(left: &Path, right: &Path) -> bool {
-    left.as_os_str().eq_ignore_ascii_case(right.as_os_str())
-}
-#[cfg(not(windows))]
-fn path_equals(left: &Path, right: &Path) -> bool {
-    left == right
+    let configured_shim = Path::new(shim_dir);
+    Ok(shims::path_equals(parent, configured_shim) || same_file(parent, configured_shim))
 }
 #[cfg(windows)]
 fn is_windows_subsystem_bash(
@@ -111,10 +103,7 @@ fn is_windows_subsystem_bash(
     let Some(system_root) = environment.value("SystemRoot") else {
         bail!("SystemRoot is required to identify WSL Bash");
     };
-    Ok(is_windows_subsystem_bash_path(
-        path,
-        &PathBuf::from(system_root),
-    ))
+    Ok(is_windows_subsystem_bash_path(path, Path::new(system_root)))
 }
 #[cfg(not(windows))]
 const fn is_windows_subsystem_bash(

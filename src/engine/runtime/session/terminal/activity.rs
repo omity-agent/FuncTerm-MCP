@@ -82,6 +82,16 @@ impl Terminal {
         .await?;
         Ok(())
     }
+    pub(in crate::engine::runtime::session) fn closed_during_startup(&self) -> Result<bool> {
+        let state = self.state.lock();
+        if let Some(message) = state.process_failure.as_deref() {
+            bail!("{message}");
+        }
+        if let Some(message) = state.reader_failure.as_deref() {
+            bail!("terminal reader is unavailable: {message}");
+        }
+        Ok(state.reader_closed || state.process_exited)
+    }
     pub(in crate::engine::runtime::session) fn process_exited(&self) {
         self.state.lock().process_exited = true;
         self.lifetime_changed.notify(usize::MAX);

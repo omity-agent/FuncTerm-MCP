@@ -4,6 +4,7 @@ use crate::runtime::protocol::EnvironmentSnapshot;
 use anyhow::{Context as _, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+pub(crate) const READY_FILE: &str = "ready";
 pub(crate) const ACTIVE_ROUTE_FILE: &str = "active-shell.json";
 #[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct ShellFrame {
@@ -53,14 +54,14 @@ impl ShellFrame {
         tab_root: &Path,
         load_profile: bool,
         ignore_shell_style: bool,
-        environment: &EnvironmentSnapshot,
+        environment: EnvironmentSnapshot,
     ) -> Result<ShellStartup> {
         let state_directory = self.state_directory(tab_root);
         let startup_directory = self.workspace(tab_root).join("startup");
         fs_err::create_dir_all(&state_directory)?;
         fs_err::create_dir_all(&startup_directory)?;
-        let ready_file = state_directory.join("ready");
-        let mut variables = environment.variables();
+        let ready_file = state_directory.join(READY_FILE);
+        let mut variables = environment.into_variables();
         for (name, value) in [
             (
                 shims::CURRENT_SHELL_ENV,
@@ -95,7 +96,7 @@ impl ShellFrame {
                 environment: &launch_environment,
             },
         )?;
-        let mut env = launch_environment.variables();
+        let mut env = launch_environment.into_variables();
         env.extend(
             startup
                 .env

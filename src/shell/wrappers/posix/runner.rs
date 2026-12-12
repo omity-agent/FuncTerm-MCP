@@ -15,27 +15,27 @@ pub(super) fn helpers(dialect: PosixDialect) -> String {
     fi
 }}
 functerm_publish_done() {{
-{emulate}    local @VAR_command_id@="$1"
-    local @VAR_exit_code@="$2"
-    local @VAR_native_directory@="$3"
-    local @VAR_shell_exit@="$4"
-    local @VAR_cwd@
-    local @VAR_replay@=''
-    if [ "${{@VAR_separate_output@-0}}" = 1 ]; then
-        @VAR_replay@=--replay-output
+{emulate}    local command_id_@VAR_SUFFIX@="$1"
+    local exit_code_@VAR_SUFFIX@="$2"
+    local native_directory_@VAR_SUFFIX@="$3"
+    local shell_exit_@VAR_SUFFIX@="$4"
+    local cwd_@VAR_SUFFIX@
+    local replay_@VAR_SUFFIX@=''
+    if [ "${{separate_output_@VAR_SUFFIX@-0}}" = 1 ]; then
+        replay_@VAR_SUFFIX@=--replay-output
     fi
-    @VAR_cwd@="$(functerm_native_cwd)" || return 1
-    functerm_terminal_helper "$@VAR_helper_path@" internal-write-done \
-        --command-id "$@VAR_command_id@" \
-        --exit-code "$@VAR_exit_code@" \
-        --cwd "$@VAR_cwd@" \
-        --session-exit "$@VAR_shell_exit@" \
-        --directory "$@VAR_native_directory@" $@VAR_replay@
+    cwd_@VAR_SUFFIX@="$(functerm_native_cwd)" || return 1
+    functerm_terminal_helper "$helper_path_@VAR_SUFFIX@" internal-write-done \
+        --command-id "$command_id_@VAR_SUFFIX@" \
+        --exit-code "$exit_code_@VAR_SUFFIX@" \
+        --cwd "$cwd_@VAR_SUFFIX@" \
+        --session-exit "$shell_exit_@VAR_SUFFIX@" \
+        --directory "$native_directory_@VAR_SUFFIX@" $replay_@VAR_SUFFIX@
 }}
 {publish_start}
 functerm_terminal_helper() (
     builtin set -o pipefail
-    "$@" --stdio < /dev/null 2>&1 | "$@VAR_cat@" > /dev/tty
+    "$@" --stdio < /dev/null 2>&1 | "$cat_@VAR_SUFFIX@" > /dev/tty
 )
 functerm_restore_status() {{ return "$1"; }}"#,
         emulate = dialect.emulate(),
@@ -49,11 +49,11 @@ functerm_restore_status() {{ return "$1"; }}"#,
 fn publish_start(dialect: PosixDialect) -> String {
     format!(
         r#"functerm_publish_start() {{
-{emulate}    local @VAR_command_id@="$1"
-            local @VAR_native_directory@="$2"
-            functerm_terminal_helper "$@VAR_helper_path@" internal-write-start \
-                --command-id "$@VAR_command_id@" \
-                --directory "$@VAR_native_directory@"
+{emulate}    local command_id_@VAR_SUFFIX@="$1"
+            local native_directory_@VAR_SUFFIX@="$2"
+            functerm_terminal_helper "$helper_path_@VAR_SUFFIX@" internal-write-start \
+                --command-id "$command_id_@VAR_SUFFIX@" \
+                --directory "$native_directory_@VAR_SUFFIX@"
         }}"#,
         emulate = dialect.emulate(),
     )

@@ -186,7 +186,7 @@ async fn serve_connection(
         let kind = RequestKind::from(&request);
         tracing::trace!(%kind, "received IPC request");
         let (result, processing) =
-            time_consumption::capture(measure_processing, dispatcher.execute(request)).await;
+            time_consumption::capture(measure_processing, dispatcher.execute(request)).await?;
         let response = response_from(result, processing);
         tracing::trace!(%kind, "sending IPC response");
         connection.send(response).await?;

@@ -79,7 +79,7 @@ impl Manager {
                     starting_shell,
                     load_profile,
                     elevated,
-                    &environment,
+                    environment,
                 )
             })
             .await
@@ -90,7 +90,7 @@ impl Manager {
         starting_shell: ShellChoice,
         load_profile: bool,
         elevated: bool,
-        environment: &EnvironmentSnapshot,
+        environment: EnvironmentSnapshot,
     ) -> Result<String> {
         let accepting = self.accepting_tabs.read();
         ensure!(*accepting, "daemon is shutting down");

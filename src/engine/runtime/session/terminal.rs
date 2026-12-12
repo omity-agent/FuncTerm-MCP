@@ -133,7 +133,7 @@ impl TerminalState {
                     ProtocolEvent::Start(id) => self.captures.start(&id)?,
                     ProtocolEvent::End(id) => self.captures.finish(&id, CaptureEnd::Marker)?,
                     ProtocolEvent::Prompt(prompt) => {
-                        self.captures.observe_prompt(&prompt);
+                        self.captures.observe_prompt(&prompt)?;
                         self.prompt = Some(Arc::new(prompt));
                     }
                 }

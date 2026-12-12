@@ -12,13 +12,13 @@ const SET_CULTURE: &str = "[Globalization.CultureInfo]::DefaultThreadCurrentCult
 [Globalization.CultureInfo]::DefaultThreadCurrentUICulture = [Globalization.CultureInfo]::DefaultThreadCurrentCulture
 [Globalization.CultureInfo]::CurrentCulture = [Globalization.CultureInfo]::DefaultThreadCurrentCulture
 [Globalization.CultureInfo]::CurrentUICulture = [Globalization.CultureInfo]::DefaultThreadCurrentUICulture";
-const LOAD_PROFILES: &str = r"foreach ($@VAR_profilePath@ in @(
+const LOAD_PROFILES: &str = r"foreach ($profilePath_@VAR_SUFFIX@ in @(
     $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost,
     $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost
 )) {
-    if ([IO.File]::Exists($@VAR_profilePath@)) {
+    if ([IO.File]::Exists($profilePath_@VAR_SUFFIX@)) {
         try {
-            . $@VAR_profilePath@
+            . $profilePath_@VAR_SUFFIX@
         } catch {
             Microsoft.PowerShell.Utility\Write-Error -ErrorRecord $_ -ErrorAction Continue
         }
@@ -65,9 +65,9 @@ if (Microsoft.PowerShell.Utility\Get-Variable PSStyle -ErrorAction SilentlyConti
     let prompt = if context.ignore_shell_style {
         format!(
             "function prompt {{
-    if (-not $script:@VAR_readyWritten@) {{
+    if (-not $script:readyWritten_@VAR_SUFFIX@) {{
         [IO.File]::WriteAllText({}, '')
-        $script:@VAR_readyWritten@ = $true
+        $script:readyWritten_@VAR_SUFFIX@ = $true
     }}
     'PS> '
 }}",
@@ -75,20 +75,20 @@ if (Microsoft.PowerShell.Utility\Get-Variable PSStyle -ErrorAction SilentlyConti
         )
     } else {
         format!(
-            r"$script:@VAR_originalPrompt@ = (Microsoft.PowerShell.Core\Get-Command prompt -CommandType Function).ScriptBlock
+            r"$script:originalPrompt_@VAR_SUFFIX@ = (Microsoft.PowerShell.Core\Get-Command prompt -CommandType Function).ScriptBlock
 function prompt {{
-    $@VAR_promptText@ = & $script:@VAR_originalPrompt@
-    if (-not $script:@VAR_readyWritten@) {{
+    $promptText_@VAR_SUFFIX@ = & $script:originalPrompt_@VAR_SUFFIX@
+    if (-not $script:readyWritten_@VAR_SUFFIX@) {{
         [IO.File]::WriteAllText({}, '')
-        $script:@VAR_readyWritten@ = $true
+        $script:readyWritten_@VAR_SUFFIX@ = $true
     }}
-    $@VAR_promptText@
+    $promptText_@VAR_SUFFIX@
 }}",
             quote::powershell_path(context.ready_file)?
         )
     };
     let initialization = format!(
-        "{REQUIRE_CORE}\n{SET_CULTURE}\n{profiles}\n{}\n$env:{CURRENT_SHELL_ENV} = 'powershell'\n{}\n{}\nMicrosoft.PowerShell.Management\\Set-Location -LiteralPath {}\n$script:@VAR_readyWritten@ = $false\n{}",
+        "{REQUIRE_CORE}\n{SET_CULTURE}\n{profiles}\n{}\n$env:{CURRENT_SHELL_ENV} = 'powershell'\n{}\n{}\nMicrosoft.PowerShell.Management\\Set-Location -LiteralPath {}\n$script:readyWritten_@VAR_SUFFIX@ = $false\n{}",
         startup_environment(crate::shell::ShellChoice::PowerShell, context.environment)?,
         powershell_wrapper(),
         style,

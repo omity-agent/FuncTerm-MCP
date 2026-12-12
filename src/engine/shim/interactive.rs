@@ -18,7 +18,7 @@ pub(super) fn run(choice: ShellChoice, arguments: &[OsString]) -> Result<i32> {
     let cwd = std::env::current_dir().context("failed to read current directory")?;
     let command_id = active_command_id()?;
     let workspace = create_workspace(frame, &tab_root)?;
-    let mut variables = EnvironmentSnapshot::capture().variables();
+    let mut variables = EnvironmentSnapshot::capture().into_variables();
     variables.retain(|pair| {
         ![shims::COMMAND_ID_ENV, shims::COMMAND_DIRECTORY_ENV]
             .iter()
@@ -29,7 +29,7 @@ pub(super) fn run(choice: ShellChoice, arguments: &[OsString]) -> Result<i32> {
         &tab_root,
         routing::load_profile(arguments)?,
         routing::ignore_shell_style()?,
-        &EnvironmentSnapshot::from_variables(variables),
+        EnvironmentSnapshot::from_variables(variables),
     )?;
     let ready_file = startup.ready_file.clone();
     let mut activated = false;

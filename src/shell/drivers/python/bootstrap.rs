@@ -8,10 +8,10 @@ pub(super) fn script(context: StartupContext<'_>) -> Result<String> {
     let cwd = python_string(context.cwd)?;
     let ready = python_string(context.ready_file)?;
     let profile = if context.load_profile {
-        r#"@VAR_startup_file@ = @VAR_os@.environ.get("PYTHONSTARTUP")
-if @VAR_startup_file@:
-    with open(@VAR_startup_file@, "rb") as @VAR_startup_source@:
-        exec(compile(@VAR_startup_source@.read(), @VAR_startup_file@, "exec"), globals())
+        r#"startup_file_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("PYTHONSTARTUP")
+if startup_file_@VAR_SUFFIX@:
+    with open(startup_file_@VAR_SUFFIX@, "rb") as startup_source_@VAR_SUFFIX@:
+        exec(compile(startup_source_@VAR_SUFFIX@.read(), startup_file_@VAR_SUFFIX@, "exec"), globals())
 "#
     } else {
         ""
@@ -21,159 +21,156 @@ if @VAR_startup_file@:
         context.environment,
     )?;
     let style = if context.ignore_shell_style {
-        "@VAR_os@.environ[\"NO_COLOR\"] = \"1\"\n@VAR_os@.environ[\"PYTHON_COLORS\"] = \"0\"\n@VAR_sys@.ps1 = \">>> \"\n@VAR_sys@.ps2 = \"... \"\n"
+        "os_@VAR_SUFFIX@.environ[\"NO_COLOR\"] = \"1\"\nos_@VAR_SUFFIX@.environ[\"PYTHON_COLORS\"] = \"0\"\nsys_@VAR_SUFFIX@.ps1 = \">>> \"\nsys_@VAR_SUFFIX@.ps2 = \"... \"\n"
     } else {
         ""
     };
     let evaluation = super::evaluation::SCRIPT;
+    let protected = crate::shell::wrappers::quoted_protected_environment_names();
     let bootstrap = format!(
-        r#"import ast as @VAR_ast@
-import code as @VAR_console@
-import contextlib as @VAR_contextlib@
-import json as @VAR_json@
-import os as @VAR_os@
-import pathlib as @VAR_pathlib@
-import subprocess as @VAR_subprocess@
-import sys as @VAR_sys@
-import time as @VAR_time@
+        r#"import ast as ast_@VAR_SUFFIX@
+import code as console_@VAR_SUFFIX@
+import contextlib as contextlib_@VAR_SUFFIX@
+import json as json_@VAR_SUFFIX@
+import os as os_@VAR_SUFFIX@
+import pathlib as pathlib_@VAR_SUFFIX@
+import subprocess as subprocess_@VAR_SUFFIX@
+import sys as sys_@VAR_SUFFIX@
+import time as time_@VAR_SUFFIX@
 {profile}{protected_environment}{style}
-@VAR_os@.chdir({cwd})
-@VAR_os@.environ["FUNCTERM_CURRENT_SHELL"] = "python"
-if @VAR_os@.name == "nt":
-    import ctypes as @VAR_ctypes@
-    import msvcrt as @VAR_msvcrt@
-    @VAR_set_std_handle@ = @VAR_ctypes@.WinDLL("kernel32", use_last_error=True).SetStdHandle
-    @VAR_set_std_handle@.argtypes = [@VAR_ctypes@.c_uint32, @VAR_ctypes@.c_void_p]
-    @VAR_set_std_handle@.restype = @VAR_ctypes@.c_int
-def @VAR_sync_handles@():
-    if @VAR_os@.name == "nt":
-        for @VAR_descriptor@, @VAR_standard@ in [(1, -11), (2, -12)]:
-            if not @VAR_set_std_handle@(@VAR_standard@, @VAR_msvcrt@.get_osfhandle(@VAR_descriptor@)):
-                raise @VAR_ctypes@.WinError(@VAR_ctypes@.get_last_error())
-def @VAR_helper@(*@VAR_arguments@, capture=False):
-    @VAR_helper_executable@ = @VAR_os@.environ["{HELPER_EXECUTABLE_ENV}"]
-    return @VAR_subprocess@.run(
-        [@VAR_helper_executable@, *@VAR_arguments@], check=True,
+os_@VAR_SUFFIX@.chdir({cwd})
+os_@VAR_SUFFIX@.environ["FUNCTERM_CURRENT_SHELL"] = "python"
+if os_@VAR_SUFFIX@.name == "nt":
+    import ctypes as ctypes_@VAR_SUFFIX@
+    import msvcrt as msvcrt_@VAR_SUFFIX@
+    set_std_handle_@VAR_SUFFIX@ = ctypes_@VAR_SUFFIX@.WinDLL("kernel32", use_last_error=True).SetStdHandle
+    set_std_handle_@VAR_SUFFIX@.argtypes = [ctypes_@VAR_SUFFIX@.c_uint32, ctypes_@VAR_SUFFIX@.c_void_p]
+    set_std_handle_@VAR_SUFFIX@.restype = ctypes_@VAR_SUFFIX@.c_int
+def sync_handles_@VAR_SUFFIX@():
+    if os_@VAR_SUFFIX@.name == "nt":
+        for descriptor_@VAR_SUFFIX@, standard_@VAR_SUFFIX@ in [(1, -11), (2, -12)]:
+            if not set_std_handle_@VAR_SUFFIX@(standard_@VAR_SUFFIX@, msvcrt_@VAR_SUFFIX@.get_osfhandle(descriptor_@VAR_SUFFIX@)):
+                raise ctypes_@VAR_SUFFIX@.WinError(ctypes_@VAR_SUFFIX@.get_last_error())
+def helper_@VAR_SUFFIX@(*arguments_@VAR_SUFFIX@, capture=False):
+    helper_executable_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ["{HELPER_EXECUTABLE_ENV}"]
+    return subprocess_@VAR_SUFFIX@.run(
+        [helper_executable_@VAR_SUFFIX@, *arguments_@VAR_SUFFIX@], check=True,
         capture_output=capture, text=capture, encoding="utf-8" if capture else None,
     ).stdout
-def @VAR_prepend_shim@():
-    @VAR_shim@ = @VAR_os@.environ["FUNCTERM_SHIM_DIR"]
-    @VAR_path@ = @VAR_os@.environ.get("PATH", "")
-    @VAR_entries@ = [@VAR_entry@ for @VAR_entry@ in @VAR_path@.split(@VAR_os@.pathsep) if @VAR_entry@ and @VAR_entry@ != @VAR_shim@]
-    @VAR_os@.environ["PATH"] = @VAR_os@.pathsep.join([@VAR_shim@, *@VAR_entries@])
+def prepend_shim_@VAR_SUFFIX@():
+    shim_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ["FUNCTERM_SHIM_DIR"]
+    path_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("PATH", "")
+    entries_@VAR_SUFFIX@ = [entry_@VAR_SUFFIX@ for entry_@VAR_SUFFIX@ in path_@VAR_SUFFIX@.split(os_@VAR_SUFFIX@.pathsep) if entry_@VAR_SUFFIX@ and entry_@VAR_SUFFIX@ != shim_@VAR_SUFFIX@]
+    os_@VAR_SUFFIX@.environ["PATH"] = os_@VAR_SUFFIX@.pathsep.join([shim_@VAR_SUFFIX@, *entries_@VAR_SUFFIX@])
 {evaluation}
-@@VAR_contextlib@.contextmanager
-def @VAR_redirect_output@(@VAR_stdout_file@, @VAR_stderr_file@):
-    @VAR_sys@.stdout.flush()
-    @VAR_sys@.stderr.flush()
-    @VAR_saved_stdout@ = @VAR_os@.dup(1)
-    @VAR_saved_stderr@ = @VAR_os@.dup(2)
+@contextlib_@VAR_SUFFIX@.contextmanager
+def redirect_output_@VAR_SUFFIX@(stdout_file_@VAR_SUFFIX@, stderr_file_@VAR_SUFFIX@):
+    sys_@VAR_SUFFIX@.stdout.flush()
+    sys_@VAR_SUFFIX@.stderr.flush()
+    saved_stdout_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.dup(1)
+    saved_stderr_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.dup(2)
     try:
-        with @VAR_stdout_file@.open("w", encoding="utf-8") as @VAR_stdout@, @VAR_stderr_file@.open("w", encoding="utf-8") as @VAR_stderr@:
-            @VAR_os@.dup2(@VAR_stdout@.fileno(), 1)
-            @VAR_os@.dup2(@VAR_stderr@.fileno(), 2)
-            @VAR_sync_handles@()
-            with @VAR_contextlib@.redirect_stdout(@VAR_stdout@), @VAR_contextlib@.redirect_stderr(@VAR_stderr@):
+        with stdout_file_@VAR_SUFFIX@.open("w", encoding="utf-8") as stdout_@VAR_SUFFIX@, stderr_file_@VAR_SUFFIX@.open("w", encoding="utf-8") as stderr_@VAR_SUFFIX@:
+            os_@VAR_SUFFIX@.dup2(stdout_@VAR_SUFFIX@.fileno(), 1)
+            os_@VAR_SUFFIX@.dup2(stderr_@VAR_SUFFIX@.fileno(), 2)
+            sync_handles_@VAR_SUFFIX@()
+            with contextlib_@VAR_SUFFIX@.redirect_stdout(stdout_@VAR_SUFFIX@), contextlib_@VAR_SUFFIX@.redirect_stderr(stderr_@VAR_SUFFIX@):
                 yield
-            @VAR_stdout@.flush()
-            @VAR_stderr@.flush()
+            stdout_@VAR_SUFFIX@.flush()
+            stderr_@VAR_SUFFIX@.flush()
     finally:
-        @VAR_os@.dup2(@VAR_saved_stdout@, 1)
-        @VAR_os@.dup2(@VAR_saved_stderr@, 2)
-        @VAR_sync_handles@()
-        @VAR_os@.close(@VAR_saved_stdout@)
-        @VAR_os@.close(@VAR_saved_stderr@)
+        os_@VAR_SUFFIX@.dup2(saved_stdout_@VAR_SUFFIX@, 1)
+        os_@VAR_SUFFIX@.dup2(saved_stderr_@VAR_SUFFIX@, 2)
+        sync_handles_@VAR_SUFFIX@()
+        os_@VAR_SUFFIX@.close(saved_stdout_@VAR_SUFFIX@)
+        os_@VAR_SUFFIX@.close(saved_stderr_@VAR_SUFFIX@)
 def _functerm_dispatch():
-    @VAR_receipt@ = @VAR_json@.loads(@VAR_helper@(
+    receipt_@VAR_SUFFIX@ = json_@VAR_SUFFIX@.loads(helper_@VAR_SUFFIX@(
         "internal-claim-command", "--session-root",
-        @VAR_os@.environ["FUNCTERM_SESSION_ROOT"], "--shell", "python", capture=True,
+        os_@VAR_SUFFIX@.environ["FUNCTERM_SESSION_ROOT"], "--shell", "python", capture=True,
     ))
-    @VAR_command_id@ = @VAR_receipt@["command_id"]
-    @VAR_directory@ = @VAR_pathlib@.Path(@VAR_receipt@["directory"])
-    @VAR_source@ = (@VAR_directory@ / "{COMMAND_FILE}").read_text(encoding="utf-8")
-    @VAR_working_directory@ = @VAR_receipt@["working_directory"]
-    @VAR_stdout_file@ = @VAR_directory@ / "{STDOUT_FILE}"
-    @VAR_stderr_file@ = @VAR_directory@ / "{STDERR_FILE}"
-    @VAR_previous_id@ = @VAR_os@.environ.get("{COMMAND_ID_ENV}")
-    @VAR_previous_directory@ = @VAR_os@.environ.get("{COMMAND_DIRECTORY_ENV}")
-    @VAR_protected_environment@ = {{
-        @VAR_name@: @VAR_value@
-        for @VAR_name@, @VAR_value@ in @VAR_os@.environ.items()
-        if @VAR_name@.upper() in {{@PYTHON_PROTECTED_ENVIRONMENT@}}
+    command_id_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@["command_id"]
+    directory_@VAR_SUFFIX@ = pathlib_@VAR_SUFFIX@.Path(receipt_@VAR_SUFFIX@["directory"])
+    source_@VAR_SUFFIX@ = (directory_@VAR_SUFFIX@ / "{COMMAND_FILE}").read_text(encoding="utf-8")
+    working_directory_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@["working_directory"]
+    stdout_file_@VAR_SUFFIX@ = directory_@VAR_SUFFIX@ / "{STDOUT_FILE}"
+    stderr_file_@VAR_SUFFIX@ = directory_@VAR_SUFFIX@ / "{STDERR_FILE}"
+    previous_id_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("{COMMAND_ID_ENV}")
+    previous_directory_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("{COMMAND_DIRECTORY_ENV}")
+    protected_environment_@VAR_SUFFIX@ = {{
+        name_@VAR_SUFFIX@: value_@VAR_SUFFIX@
+        for name_@VAR_SUFFIX@, value_@VAR_SUFFIX@ in os_@VAR_SUFFIX@.environ.items()
+        if name_@VAR_SUFFIX@.upper() in {{{protected}}}
     }}
-    @VAR_os@.environ["{COMMAND_ID_ENV}"] = @VAR_command_id@
-    @VAR_os@.environ["{COMMAND_DIRECTORY_ENV}"] = str(@VAR_directory@)
-    @VAR_exit_code@ = 0
-    @VAR_session_exit@ = False
-    @VAR_started@ = @VAR_time@.perf_counter()
+    os_@VAR_SUFFIX@.environ["{COMMAND_ID_ENV}"] = command_id_@VAR_SUFFIX@
+    os_@VAR_SUFFIX@.environ["{COMMAND_DIRECTORY_ENV}"] = str(directory_@VAR_SUFFIX@)
+    exit_code_@VAR_SUFFIX@ = 0
+    session_exit_@VAR_SUFFIX@ = False
+    started_@VAR_SUFFIX@ = time_@VAR_SUFFIX@.perf_counter()
     try:
-        @VAR_prepend_shim@()
-        @VAR_os@.chdir(@VAR_working_directory@)
-        @VAR_helper@("internal-write-start", "--command-id", @VAR_command_id@, "--directory", str(@VAR_directory@))
-        with @VAR_contextlib@.ExitStack() as @VAR_output_context@:
-            if @VAR_receipt@["separate_output"]:
-                @VAR_output_context@.enter_context(@VAR_redirect_output@(@VAR_stdout_file@, @VAR_stderr_file@))
+        prepend_shim_@VAR_SUFFIX@()
+        os_@VAR_SUFFIX@.chdir(working_directory_@VAR_SUFFIX@)
+        helper_@VAR_SUFFIX@("internal-write-start", "--command-id", command_id_@VAR_SUFFIX@, "--directory", str(directory_@VAR_SUFFIX@))
+        with contextlib_@VAR_SUFFIX@.ExitStack() as output_context_@VAR_SUFFIX@:
+            if receipt_@VAR_SUFFIX@["separate_output"]:
+                output_context_@VAR_SUFFIX@.enter_context(redirect_output_@VAR_SUFFIX@(stdout_file_@VAR_SUFFIX@, stderr_file_@VAR_SUFFIX@))
             try:
-                @VAR_exit_code@ = @VAR_interpreter@.execute(@VAR_source@)
-            except SystemExit as @VAR_system_exit@:
-                @VAR_system_exit_code@ = @VAR_system_exit@.code
-                if @VAR_system_exit_code@ is None:
-                    @VAR_exit_code@ = 0
-                elif isinstance(@VAR_system_exit_code@, int):
-                    @VAR_exit_code@ = @VAR_system_exit_code@
+                exit_code_@VAR_SUFFIX@ = interpreter_@VAR_SUFFIX@.execute(source_@VAR_SUFFIX@)
+            except SystemExit as system_exit_@VAR_SUFFIX@:
+                system_exit_code_@VAR_SUFFIX@ = system_exit_@VAR_SUFFIX@.code
+                if system_exit_code_@VAR_SUFFIX@ is None:
+                    exit_code_@VAR_SUFFIX@ = 0
+                elif isinstance(system_exit_code_@VAR_SUFFIX@, int):
+                    exit_code_@VAR_SUFFIX@ = system_exit_code_@VAR_SUFFIX@
                 else:
-                    @VAR_exit_code@ = 1
-                    print(@VAR_system_exit_code@, file=@VAR_sys@.stderr)
-                @VAR_session_exit@ = True
+                    exit_code_@VAR_SUFFIX@ = 1
+                    print(system_exit_code_@VAR_SUFFIX@, file=sys_@VAR_SUFFIX@.stderr)
+                session_exit_@VAR_SUFFIX@ = True
             except KeyboardInterrupt:
-                @VAR_exit_code@ = 130
+                exit_code_@VAR_SUFFIX@ = 130
             except BaseException:
-                @VAR_exit_code@ = 1
-                import traceback as @VAR_traceback@
-                @VAR_traceback@.print_exc()
+                exit_code_@VAR_SUFFIX@ = 1
+                import traceback as traceback_@VAR_SUFFIX@
+                traceback_@VAR_SUFFIX@.print_exc()
     finally:
-        @VAR_os@.environ.update(@VAR_protected_environment@)
-        @VAR_prepend_shim@()
-        @VAR_elapsed@ = max(1, round((@VAR_time@.perf_counter() - @VAR_started@) * 1000))
-        @VAR_helper@(
+        os_@VAR_SUFFIX@.environ.update(protected_environment_@VAR_SUFFIX@)
+        prepend_shim_@VAR_SUFFIX@()
+        elapsed_@VAR_SUFFIX@ = max(1, round((time_@VAR_SUFFIX@.perf_counter() - started_@VAR_SUFFIX@) * 1000))
+        helper_@VAR_SUFFIX@(
             "internal-write-done",
-            "--command-id", @VAR_command_id@,
-            "--exit-code", str(@VAR_exit_code@),
-            "--session-exit", "true" if @VAR_session_exit@ else "false",
-            "--time-consumption", f"{{@VAR_elapsed@}}ms",
-            "--cwd", @VAR_os@.getcwd(),
-            "--directory", str(@VAR_directory@),
-            *(["--replay-output"] if @VAR_receipt@["separate_output"] else []),
+            "--command-id", command_id_@VAR_SUFFIX@,
+            "--exit-code", str(exit_code_@VAR_SUFFIX@),
+            "--session-exit", "true" if session_exit_@VAR_SUFFIX@ else "false",
+            "--time-consumption", f"{{elapsed_@VAR_SUFFIX@}}ms",
+            "--cwd", os_@VAR_SUFFIX@.getcwd(),
+            "--directory", str(directory_@VAR_SUFFIX@),
+            *(["--replay-output"] if receipt_@VAR_SUFFIX@["separate_output"] else []),
         )
-        if @VAR_previous_id@ is None:
-            @VAR_os@.environ.pop("{COMMAND_ID_ENV}", None)
+        if previous_id_@VAR_SUFFIX@ is None:
+            os_@VAR_SUFFIX@.environ.pop("{COMMAND_ID_ENV}", None)
         else:
-            @VAR_os@.environ["{COMMAND_ID_ENV}"] = @VAR_previous_id@
-        if @VAR_previous_directory@ is None:
-            @VAR_os@.environ.pop("{COMMAND_DIRECTORY_ENV}", None)
+            os_@VAR_SUFFIX@.environ["{COMMAND_ID_ENV}"] = previous_id_@VAR_SUFFIX@
+        if previous_directory_@VAR_SUFFIX@ is None:
+            os_@VAR_SUFFIX@.environ.pop("{COMMAND_DIRECTORY_ENV}", None)
         else:
-            @VAR_os@.environ["{COMMAND_DIRECTORY_ENV}"] = @VAR_previous_directory@
-    if @VAR_session_exit@:
-        @VAR_sys@.stdout.flush()
-        @VAR_sys@.stderr.flush()
-        raise SystemExit(@VAR_exit_code@)
-@VAR_pathlib@.Path({ready}).touch()
-def @VAR_readline@(@VAR_prompt@):
-    @VAR_sys@.stdout.write(@VAR_prompt@)
-    @VAR_sys@.stdout.flush()
-    @VAR_line@ = @VAR_sys@.stdin.readline()
-    if not @VAR_line@:
+            os_@VAR_SUFFIX@.environ["{COMMAND_DIRECTORY_ENV}"] = previous_directory_@VAR_SUFFIX@
+    if session_exit_@VAR_SUFFIX@:
+        sys_@VAR_SUFFIX@.stdout.flush()
+        sys_@VAR_SUFFIX@.stderr.flush()
+        raise SystemExit(exit_code_@VAR_SUFFIX@)
+pathlib_@VAR_SUFFIX@.Path({ready}).touch()
+def readline_@VAR_SUFFIX@(prompt_@VAR_SUFFIX@):
+    sys_@VAR_SUFFIX@.stdout.write(prompt_@VAR_SUFFIX@)
+    sys_@VAR_SUFFIX@.stdout.flush()
+    line_@VAR_SUFFIX@ = sys_@VAR_SUFFIX@.stdin.readline()
+    if not line_@VAR_SUFFIX@:
         raise EOFError
-    return @VAR_line@.rstrip("\r\n")
-@VAR_interpreter@.raw_input = @VAR_readline@
-@VAR_interpreter@.interact(banner="", exitmsg="")
+    return line_@VAR_SUFFIX@.rstrip("\r\n")
+interpreter_@VAR_SUFFIX@.raw_input = readline_@VAR_SUFFIX@
+interpreter_@VAR_SUFFIX@.interact(banner="", exitmsg="")
 "#
     );
-    let protected = bootstrap.replace(
-        "@PYTHON_PROTECTED_ENVIRONMENT@",
-        &crate::shell::wrappers::quoted_protected_environment_names(),
-    );
-    Ok(crate::shell::wrappers::VariableNamespace::new().render(&protected))
+    Ok(crate::shell::wrappers::VariableNamespace::new().render(&bootstrap))
 }
 fn python_string(path: &std::path::Path) -> Result<String> {
     sonic_rs::to_string(&crate::text::path_text(path, "Python bootstrap path")?)

@@ -14,17 +14,17 @@ impl PosixDialect {
     pub(super) fn previous_flags(self) -> String {
         match self {
             Self::Bash => format!(
-                r#"    local @VAR_had_previous_command_id@=0
-	    local @VAR_had_previous_command_directory@=0
+                r#"    had_previous_command_id_@VAR_SUFFIX@=0
+	    had_previous_command_directory_@VAR_SUFFIX@=0
 	    if [ "${{{COMMAND_ID_ENV}+x}}" ]; then
-	        @VAR_had_previous_command_id@=1
+	        had_previous_command_id_@VAR_SUFFIX@=1
 	    fi
 	    if [ "${{{COMMAND_DIRECTORY_ENV}+x}}" ]; then
-	        @VAR_had_previous_command_directory@=1
+	        had_previous_command_directory_@VAR_SUFFIX@=1
 	    fi"#
             ),
             Self::Zsh => format!(
-                "    local @VAR_had_previous_command_id@=${{+{COMMAND_ID_ENV}}}\n    local @VAR_had_previous_command_directory@=${{+{COMMAND_DIRECTORY_ENV}}}"
+                "    had_previous_command_id_@VAR_SUFFIX@=${{+{COMMAND_ID_ENV}}}\n    had_previous_command_directory_@VAR_SUFFIX@=${{+{COMMAND_DIRECTORY_ENV}}}"
             ),
         }
     }

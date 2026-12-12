@@ -1,70 +1,65 @@
-use super::super::{template, variables};
-use crate::contract::{DISPATCH_FILE, NUSHELL_SUBMISSION_FILE};
+use super::super::variables;
+use crate::contract::{
+    COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, DISPATCH_FILE, NUSHELL_SUBMISSION_FILE,
+};
 pub(in crate::shell) fn wrapper() -> String {
-    let protected = TEMPLATE
-        .replace(
-            "@NUSHELL_PROTECTED_ENVIRONMENT@",
-            &variables::nushell_protected_environment_names(),
-        )
-        .replace("@DISPATCH@", DISPATCH_FILE)
-        .replace("@SUBMISSION@", NUSHELL_SUBMISSION_FILE);
-    template::render_command_function(&protected, "functerm_finish")
-}
-const TEMPLATE: &str = "let @VAR_protected_environment@ = ($env | select --optional @NUSHELL_PROTECTED_ENVIRONMENT@)
-def --wrapped functerm_helper [...@VAR_arguments@] {
-    let @VAR_result@ = (^$@VAR_helper_path@ ...$@VAR_arguments@ | complete)
-    if $@VAR_result@.exit_code != 0 {
-        error make {msg: $@VAR_result@.stderr}
-    }
-    if ($@VAR_result@.stderr | is-not-empty) { print --stderr $@VAR_result@.stderr }
-    $@VAR_result@.stdout
-}
-def --env functerm_begin [] {
-    let @VAR_dispatch@ = $env.FUNCTERM_FRAME_STATE | path join '@DISPATCH@'
-    if not ($@VAR_dispatch@ | path exists) { return }
-    let @VAR_receipt@ = functerm_helper internal-claim-command --session-root $env.FUNCTERM_SESSION_ROOT --shell nu | from json
-    let @VAR_directory@ = $@VAR_receipt@.directory | path expand
-    {
-        id: $@VAR_receipt@.command_id, directory: $@VAR_directory@,
-        previous_id: $env.@COMMAND_ID_ENV@?, previous_directory: $env.@COMMAND_DIR_ENV@?,
+    let protected = variables::nushell_protected_environment_names();
+    format!("let protected_environment_@VAR_SUFFIX@ = ($env | select --optional {protected})
+def --wrapped functerm_helper [...arguments_@VAR_SUFFIX@] {{
+    let result_@VAR_SUFFIX@ = (^$helper_path_@VAR_SUFFIX@ ...$arguments_@VAR_SUFFIX@ | complete)
+    if $result_@VAR_SUFFIX@.exit_code != 0 {{
+        error make {{msg: $result_@VAR_SUFFIX@.stderr}}
+    }}
+    if ($result_@VAR_SUFFIX@.stderr | is-not-empty) {{ print --stderr $result_@VAR_SUFFIX@.stderr }}
+    $result_@VAR_SUFFIX@.stdout
+}}
+def --env functerm_begin [] {{
+    let dispatch_@VAR_SUFFIX@ = $env.FUNCTERM_FRAME_STATE | path join '{DISPATCH_FILE}'
+    if not ($dispatch_@VAR_SUFFIX@ | path exists) {{ return }}
+    let receipt_@VAR_SUFFIX@ = functerm_helper internal-claim-command --session-root $env.FUNCTERM_SESSION_ROOT --shell nu | from json
+    let directory_@VAR_SUFFIX@ = $receipt_@VAR_SUFFIX@.directory | path expand
+    {{
+        id: $receipt_@VAR_SUFFIX@.command_id, directory: $directory_@VAR_SUFFIX@,
+        previous_id: $env.{COMMAND_ID_ENV}?, previous_directory: $env.{COMMAND_DIRECTORY_ENV}?,
         started: (date now)
-    } | to nuon | save --force --raw $@VAR_active_command@
-    $env.@COMMAND_ID_ENV@ = $@VAR_receipt@.command_id
-    $env.@COMMAND_DIR_ENV@ = $@VAR_directory@
+    }} | to nuon | save --force --raw $active_command_@VAR_SUFFIX@
+    $env.{COMMAND_ID_ENV} = $receipt_@VAR_SUFFIX@.command_id
+    $env.{COMMAND_DIRECTORY_ENV} = $directory_@VAR_SUFFIX@
     ensure_nushell_shims
-    cd $@VAR_receipt@.working_directory
-    functerm_helper internal-write-start --command-id $@VAR_receipt@.command_id --directory $@VAR_directory@ | ignore
-    cp --force ($@VAR_directory@ | path join '@COMMAND@') ($@VAR_directory@ | path join '@SUBMISSION@')
-}
-def --env functerm_finish [@VAR_requested_exit@: int = -1] {
-    let @VAR_status@ = $env.LAST_EXIT_CODE? | default 0
-    let @VAR_state_file@ = $@VAR_active_command@
-    if not ($@VAR_state_file@ | path exists) { return }
-    let @VAR_state@ = open --raw $@VAR_state_file@ | from nuon
-    let @VAR_exit_code@ = if $@VAR_requested_exit@ >= 0 { $@VAR_requested_exit@ } else { $@VAR_status@ }
-    let @VAR_elapsed@ = ((date now) - $@VAR_state@.started) | into string
-    let @VAR_cwd@ = $env.PWD
-    load-env $@VAR_protected_environment@
-    rm $@VAR_state_file@
-    if ($@VAR_state@.previous_id | is-empty) {
-        hide-env --ignore-errors @COMMAND_ID_ENV@
-    } else {
-        $env.@COMMAND_ID_ENV@ = $@VAR_state@.previous_id
-    }
-    if ($@VAR_state@.previous_directory | is-empty) {
-        hide-env --ignore-errors @COMMAND_DIR_ENV@
-    } else {
-        $env.@COMMAND_DIR_ENV@ = $@VAR_state@.previous_directory
-    }
+    cd $receipt_@VAR_SUFFIX@.working_directory
+    functerm_helper internal-write-start --command-id $receipt_@VAR_SUFFIX@.command_id --directory $directory_@VAR_SUFFIX@ | ignore
+    cp --force ($directory_@VAR_SUFFIX@ | path join '{COMMAND_FILE}') ($directory_@VAR_SUFFIX@ | path join '{NUSHELL_SUBMISSION_FILE}')
+}}
+def --env functerm_finish [requested_exit_@VAR_SUFFIX@: int = -1] {{
+    let status_@VAR_SUFFIX@ = $env.LAST_EXIT_CODE? | default 0
+    let state_file_@VAR_SUFFIX@ = $active_command_@VAR_SUFFIX@
+    if not ($state_file_@VAR_SUFFIX@ | path exists) {{ return }}
+    let state_@VAR_SUFFIX@ = open --raw $state_file_@VAR_SUFFIX@ | from nuon
+    let exit_code_@VAR_SUFFIX@ = if $requested_exit_@VAR_SUFFIX@ >= 0 {{ $requested_exit_@VAR_SUFFIX@ }} else {{ $status_@VAR_SUFFIX@ }}
+    let elapsed_@VAR_SUFFIX@ = ((date now) - $state_@VAR_SUFFIX@.started) | into string
+    let cwd_@VAR_SUFFIX@ = $env.PWD
+    load-env $protected_environment_@VAR_SUFFIX@
+    rm $state_file_@VAR_SUFFIX@
+    if ($state_@VAR_SUFFIX@.previous_id | is-empty) {{
+        hide-env --ignore-errors {COMMAND_ID_ENV}
+    }} else {{
+        $env.{COMMAND_ID_ENV} = $state_@VAR_SUFFIX@.previous_id
+    }}
+    if ($state_@VAR_SUFFIX@.previous_directory | is-empty) {{
+        hide-env --ignore-errors {COMMAND_DIRECTORY_ENV}
+    }} else {{
+        $env.{COMMAND_DIRECTORY_ENV} = $state_@VAR_SUFFIX@.previous_directory
+    }}
     ensure_nushell_shims
-    functerm_helper internal-write-done --command-id $@VAR_state@.id --exit-code $@VAR_exit_code@ --time-consumption $@VAR_elapsed@ --cwd $@VAR_cwd@ --directory $@VAR_state@.directory --session-exit ($@VAR_requested_exit@ >= 0) | ignore
+    functerm_helper internal-write-done --command-id $state_@VAR_SUFFIX@.id --exit-code $exit_code_@VAR_SUFFIX@ --time-consumption $elapsed_@VAR_SUFFIX@ --cwd $cwd_@VAR_SUFFIX@ --directory $state_@VAR_SUFFIX@.directory --session-exit ($requested_exit_@VAR_SUFFIX@ >= 0) | ignore
+}}
+def --env ensure_nushell_shims [] {{
+    let shim_@VAR_SUFFIX@ = $env.FUNCTERM_SHIM_DIR
+    $env.PATH = ($env.PATH | where {{|entry_@VAR_SUFFIX@| $entry_@VAR_SUFFIX@ != $shim_@VAR_SUFFIX@ }} | prepend $shim_@VAR_SUFFIX@)
+}}
+def exit [code_@VAR_SUFFIX@: int = 0, --abort] {{
+    functerm_finish $code_@VAR_SUFFIX@
+    %exit $code_@VAR_SUFFIX@ --abort=$abort
+}}
+")
 }
-def --env ensure_nushell_shims [] {
-    let @VAR_shim@ = $env.FUNCTERM_SHIM_DIR
-    $env.PATH = ($env.PATH | where {|@VAR_entry@| $@VAR_entry@ != $@VAR_shim@ } | prepend $@VAR_shim@)
-}
-def exit [@VAR_code@: int = 0, --abort] {
-    functerm_finish $@VAR_code@
-    %exit $@VAR_code@ --abort=$abort
-}
-";

@@ -56,12 +56,13 @@ impl CaptureRegistry {
         tracing::trace!(command_id = %id, "terminal command capture registered");
         Ok(capture)
     }
-    pub(super) fn observe_prompt(&self, prompt: &ShellPrompt) {
+    pub(super) fn observe_prompt(&self, prompt: &ShellPrompt) -> Result<()> {
         if let Some(current) = self.current.as_ref()
             && current.frame_id == prompt.frame_id
         {
-            current.capture.observe_prompt(&prompt.cwd);
+            current.capture.observe_prompt(&prompt.cwd)?;
         }
+        Ok(())
     }
     pub(super) fn fail(&mut self, message: &str) {
         if let Some(current) = self.current.take() {

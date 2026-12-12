@@ -53,7 +53,7 @@ impl DaemonClient {
             ),
         };
         if let Some(measurement) = processing {
-            measurement.merge_current();
+            measurement.merge_current()?;
         }
         result
     }
