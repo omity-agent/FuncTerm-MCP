@@ -1,5 +1,5 @@
 use super::lifecycle::{ManagedCommand, SettledCommand};
-use crate::contract::{CommandOutcome, CommandReport};
+use crate::foundation::contract::{CommandOutcome, CommandReport};
 use crate::runtime::protocol::{CommandSnapshot, EndReason};
 use crate::runtime::session::records::command_note;
 use anyhow::{Result, ensure};
@@ -14,7 +14,7 @@ pub(super) enum Completion<'report> {
 impl ManagedCommand {
     pub(super) fn interruption_report(&self, cwd: String) -> Result<CommandReport<String>> {
         ensure!(
-            self.state.lock().input.interrupted(),
+            self.state.blocking_lock().input.interrupted(),
             "shell returned to its prompt without publishing command completion"
         );
         Ok(CommandReport {
@@ -28,8 +28,8 @@ impl ManagedCommand {
         })
     }
     pub(super) fn view(&self) -> Result<(EndReason, CommandSnapshot)> {
-        let mut state = self.state.lock();
-        if let Some(outcome) = state.outcome.as_ref() {
+        let mut state = self.state.blocking_lock();
+        if let Some(outcome) = self.outcome.get() {
             let result = outcome
                 .as_ref()
                 .map_err(|message| anyhow::anyhow!("{message}"))?;
@@ -41,11 +41,12 @@ impl ManagedCommand {
     }
     pub(super) fn settle(
         &self,
+        tab: &super::super::tab::Tab,
         completion: Completion<'_>,
         update_cwd: impl FnOnce(PathBuf),
     ) -> Result<()> {
-        let mut state = self.state.lock();
-        if state.outcome.is_some() {
+        let mut state = self.state.blocking_lock();
+        if self.is_settled() {
             return Ok(());
         }
         let title = if matches!(completion, Completion::Reported(_)) {
@@ -85,16 +86,18 @@ impl ManagedCommand {
             reason
         };
         view.command.finished = true;
-        state.finish(Ok(SettledCommand { reason, view }));
+        let settled = self
+            .outcome
+            .get_or_init(|| Ok(SettledCommand { reason, view }));
         drop(state);
         self.settled.notify(usize::MAX);
+        if let Ok(result) = settled.as_ref() {
+            tab.archive_command(self.id(), reason, &result.view);
+        }
         Ok(())
     }
     pub(super) fn mark_unavailable(&self, error: &anyhow::Error) {
-        let mut state = self.state.lock();
-        if state.outcome.is_none() {
-            state.finish(Err(format!("{error:#}")));
-            drop(state);
+        if self.outcome.set(Err(format!("{error:#}"))).is_ok() {
             self.settled.notify(usize::MAX);
         }
     }

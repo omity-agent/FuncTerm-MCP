@@ -1,5 +1,5 @@
 use super::{DriverStartup, StartupContext, os_strings_lower};
-use crate::contract::{NUSHELL_SUBMISSION_FILE, SESSION_COMMANDS_DIRECTORY};
+use crate::foundation::contract::{NUSHELL_SUBMISSION_FILE, SESSION_COMMANDS_DIRECTORY};
 use crate::shell::ShellChoice;
 use crate::shell::quote;
 use crate::shell::shims::{CURRENT_SHELL_ENV, SESSION_ROOT_ENV};
@@ -80,7 +80,6 @@ pub(super) fn invocation(directory: &Path) -> Result<super::ShellInvocation> {
         .and_then(std::ffi::OsStr::to_str)
         .context("NuShell command id is not valid UTF-8")?;
     let command_root = source_constant(commands);
-    // The execution hook fills this file after the line editor validates the invocation.
     fs_err::write(&submission, b"")?;
     let line =
         format!("source (${command_root} | path join '{command_id}' '{NUSHELL_SUBMISSION_FILE}')");

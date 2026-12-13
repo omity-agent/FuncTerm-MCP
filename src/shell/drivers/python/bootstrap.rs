@@ -1,5 +1,5 @@
 use super::StartupContext;
-use crate::contract::{
+use crate::foundation::contract::{
     COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, HELPER_EXECUTABLE_ENV, STDERR_FILE,
     STDOUT_FILE,
 };
@@ -173,6 +173,9 @@ interpreter_@VAR_SUFFIX@.interact(banner="", exitmsg="")
     Ok(crate::shell::wrappers::VariableNamespace::new().render(&bootstrap))
 }
 fn python_string(path: &std::path::Path) -> Result<String> {
-    sonic_rs::to_string(&crate::text::path_text(path, "Python bootstrap path")?)
-        .context("failed to encode Python bootstrap path")
+    sonic_rs::to_string(&crate::foundation::filesystem::path_text(
+        path,
+        "Python bootstrap path",
+    )?)
+    .context("failed to encode Python bootstrap path")
 }

@@ -1,5 +1,5 @@
 use super::resource_alerts::ResourceMonitor;
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::protocol::{Payload, Request};
 use crate::runtime::session::Manager;
 use alloc::sync::Arc;

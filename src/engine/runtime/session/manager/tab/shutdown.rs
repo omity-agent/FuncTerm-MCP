@@ -1,4 +1,4 @@
-use super::Tab;
+use super::{Tab, TabOperation};
 use crate::runtime::session::manager::command::SessionEnd;
 use crate::runtime::session::manager::shell_session::ShellSession;
 use crate::runtime::session::terminal::Terminal;
@@ -32,7 +32,20 @@ impl Tab {
             }
         });
     }
-    fn close_after_observation(&self, exited: bool) -> Result<()> {
+    pub(in crate::engine::runtime::session::manager) async fn close(
+        self: &Arc<Self>,
+    ) -> Result<()> {
+        self.with_operation(|tab| {
+            if let Some(session) = tab.optional_session() {
+                tab.end_session(&session, SessionEnd::Closed)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+}
+impl TabOperation {
+    fn close_after_observation(&mut self, exited: bool) -> Result<()> {
         let Some(session) = self.optional_session() else {
             return Ok(());
         };
@@ -44,7 +57,7 @@ impl Tab {
         self.end_session(&session, end)
     }
     pub(in crate::engine::runtime::session::manager) fn active_session(
-        &self,
+        &mut self,
     ) -> Result<Option<Arc<ShellSession>>> {
         let Some(session) = self.optional_session() else {
             return Ok(None);
@@ -56,20 +69,26 @@ impl Tab {
         Ok(Some(session))
     }
     pub(in crate::engine::runtime::session::manager) fn live_session(
-        &self,
+        &mut self,
     ) -> Result<Arc<ShellSession>> {
         self.active_session()?
             .ok_or_else(|| self.closed_tab().into())
     }
-    pub(in crate::engine::runtime::session::manager) async fn close(
-        self: &Arc<Self>,
-    ) -> Result<()> {
-        self.with_operation(|tab| {
-            if let Some(session) = tab.optional_session() {
-                tab.end_session(&session, SessionEnd::Closed)?;
-            }
-            Ok(())
-        })
-        .await
+}
+impl super::TabDirectory {
+    pub(in crate::engine::runtime::session::manager) async fn close_all(&self) -> Result<()> {
+        let tabs = self.active_tabs();
+        let results = futures_util::future::join_all(tabs.iter().map(Tab::close)).await;
+        let failures: Vec<_> = results
+            .into_iter()
+            .zip(&tabs)
+            .filter_map(|(result, tab)| {
+                result.err().map(|error| format!("{}: {error:#}", tab.id()))
+            })
+            .collect();
+        if !failures.is_empty() {
+            bail!("failed to close daemon Tabs: {}", failures.join("; "));
+        }
+        Ok(())
     }
 }

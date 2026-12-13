@@ -3,8 +3,6 @@ mod invocation;
 mod process_contract;
 mod routing;
 mod spawning;
-mod stdio;
-pub(crate) use self::stdio::terminal_output;
 use crate::shell::{ShellChoice, shims};
 use anyhow::{Context as _, Result};
 pub(crate) use process_contract::process_exit;

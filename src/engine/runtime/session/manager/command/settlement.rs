@@ -1,6 +1,9 @@
-use super::super::{shell_session::ShellSession, tab::Tab};
+use super::super::{
+    shell_session::ShellSession,
+    tab::{Tab, TabOperation},
+};
 use super::{ManagedCommand, completion::Completion};
-use crate::contract::CommandReport;
+use crate::foundation::contract::CommandReport;
 use crate::runtime::session::observation::PathEvents;
 use crate::runtime::session::terminal::{ShellPrompt, Terminal};
 use crate::shell::frame::ShellRoute;
@@ -51,12 +54,13 @@ async fn parent_prompt(
         }
     }
 }
-impl Tab {
+impl TabOperation {
     pub(in crate::engine::runtime::session::manager) fn end_session(
-        &self,
+        &mut self,
         session: &ShellSession,
         end: SessionEnd,
     ) -> Result<()> {
+        self.release_capacity();
         if let Err(error) = session.terminate() {
             if let Some(command) = session.busy_command() {
                 command.mark_unavailable(&error);
@@ -64,12 +68,13 @@ impl Tab {
             return Err(error);
         }
         let settlement = session.busy_command().map_or(Ok(()), |command| {
-            Self::settle_closing(session, &command, end)
+            self.settle_closing(session, &command, end)
         });
         let recorded = self.record_closure(session);
         settlement.and(recorded)
     }
     fn settle_closing(
+        &self,
         session: &ShellSession,
         command: &ManagedCommand,
         end: SessionEnd,
@@ -79,13 +84,38 @@ impl Tab {
             SessionEnd::Exited(code) => Completion::Exited(code),
             SessionEnd::Failed => Completion::Failed,
         };
-        let settled = command.settle(completion, |cwd| session.set_cwd(cwd));
+        let settled = command.settle(self, completion, |cwd| session.set_cwd(cwd));
         if let Err(error) = settled.as_ref() {
             command.mark_unavailable(error);
         }
         session.release(command.id());
         settled
     }
+    pub(super) fn settle_reported(
+        &mut self,
+        session: &ShellSession,
+        command: &ManagedCommand,
+        mut report: CommandReport<String>,
+    ) -> Result<()> {
+        session.refresh_route()?;
+        let exits_shell = report.outcome.exits_shell();
+        if exits_shell && !command.frame.is_root() {
+            report.cwd = crate::foundation::filesystem::path_text(
+                &session.handoff_cwd(),
+                "restored shell working directory",
+            )?;
+        }
+        command.settle(self, Completion::Reported(&report), |cwd| {
+            session.set_cwd(cwd);
+        })?;
+        session.release(command.id());
+        if exits_shell && command.frame.is_root() {
+            self.end_session(session, SessionEnd::Closed)?;
+        }
+        Ok(())
+    }
+}
+impl Tab {
     pub(in crate::engine::runtime::session::manager) async fn stop_after_failure(
         self: &Arc<Self>,
         command: Arc<ManagedCommand>,
@@ -99,24 +129,5 @@ impl Tab {
             Ok(())
         })
         .await
-    }
-    pub(super) fn settle_reported(
-        &self,
-        session: &ShellSession,
-        command: &ManagedCommand,
-        mut report: CommandReport<String>,
-    ) -> Result<()> {
-        session.refresh_route()?;
-        let exits_shell = report.outcome.exits_shell();
-        if exits_shell && !command.frame.is_root() {
-            report.cwd =
-                crate::text::path_text(&session.handoff_cwd(), "restored shell working directory")?;
-        }
-        command.settle(Completion::Reported(&report), |cwd| session.set_cwd(cwd))?;
-        session.release(command.id());
-        if exits_shell && command.frame.is_root() {
-            self.end_session(session, SessionEnd::Closed)?;
-        }
-        Ok(())
     }
 }

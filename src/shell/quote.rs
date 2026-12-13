@@ -3,7 +3,7 @@ use base64_turbo::STANDARD;
 use std::path::Path;
 #[inline]
 pub fn native_path(path: &Path) -> Result<String> {
-    crate::text::path_text(path, "shell path")
+    crate::foundation::filesystem::path_text(path, "shell path")
 }
 #[must_use = "the quoted value is intended to be inserted into a CMD invocation"]
 #[inline]

@@ -125,6 +125,7 @@ nanoid = "*"
 notify = "*"
 parking_lot = "*"
 portable-pty = { git = "https://github.com/wezterm/wezterm" }
+rmp-serde = "*"
 rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", default-features = false, features = [
     "server",
     "macros",
@@ -200,5 +201,4 @@ anyhow = { git = "https://github.com/dtolnay/anyhow" }
 kill_tree = "*"
 process_control = { git = "https://github.com/dylni/process_control" }
 reqwest = { version = "*", default-features = false, features = ["blocking"] }
-rmp-serde = "*"
 sse-parse = { git = "https://github.com/hey-jj/sse-parse" }

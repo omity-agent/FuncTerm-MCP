@@ -1,6 +1,6 @@
-use super::workspace_acl;
-use crate::runtime::config::Settings;
-use crate::runtime::protocol::RequestRejected;
+use crate::foundation::RequestRejected;
+use crate::foundation::config::Settings;
+use crate::foundation::workspace_acl;
 use anyhow::{Context as _, Result, ensure};
 use nix::unistd::{Uid, User};
 use std::ffi::OsString;

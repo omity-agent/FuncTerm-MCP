@@ -1,4 +1,4 @@
-use crate::contract::{CommandOutcome, CommandReport};
+use crate::foundation::contract::{CommandOutcome, CommandReport};
 use anyhow::{Context as _, Result, bail, ensure};
 use std::io::Write;
 use std::path::Path;
@@ -10,15 +10,6 @@ mod title;
 pub(crate) use claim::claim_command;
 #[cfg(windows)]
 pub(crate) use search_path::cmd_search_path;
-#[derive(Clone, Copy, clap::Args, Default)]
-pub(crate) struct CompletionOptions {
-    #[arg(long)]
-    replay_output: bool,
-    #[arg(long)]
-    stdio: bool,
-    #[arg(long, action = clap::ArgAction::Set, default_value_t = false)]
-    pub(super) session_exit: bool,
-}
 pub(crate) fn write_start(command_id: &str, directory: &Path, stdio: bool) -> Result<()> {
     let mut terminal = marker_output(stdio)?;
     title::restore(&mut terminal, directory, stdio)?;
@@ -26,16 +17,24 @@ pub(crate) fn write_start(command_id: &str, directory: &Path, stdio: bool) -> Re
 }
 fn write_start_to(command_id: &str, directory: &Path, output: &mut impl Write) -> Result<()> {
     anyhow::ensure!(directory.is_dir(), "command directory is missing");
-    write_marker(output, crate::contract::TERMINAL_MARKER_START, command_id)
+    write_marker(
+        output,
+        crate::foundation::contract::TERMINAL_MARKER_START,
+        command_id,
+    )
 }
 pub(crate) fn complete(
     report: &CommandReport<&str>,
     directory: &Path,
-    options: CompletionOptions,
+    stdio: bool,
+    replay_output: bool,
 ) -> Result<()> {
-    let mut terminal = marker_output(options.stdio)?;
-    if options.replay_output {
-        for name in [crate::contract::STDOUT_FILE, crate::contract::STDERR_FILE] {
+    let mut terminal = marker_output(stdio)?;
+    if replay_output {
+        for name in [
+            crate::foundation::contract::STDOUT_FILE,
+            crate::foundation::contract::STDERR_FILE,
+        ] {
             let mut stream = std::fs::File::open(directory.join(name))
                 .with_context(|| format!("failed to open captured {name}"))?;
             std::io::copy(&mut stream, &mut terminal)
@@ -72,14 +71,17 @@ pub(crate) fn release_handoff(
             .context("missing Tab workspace for suspended command")?;
         crate::shell::frame::ShellRoute::resume(tab_root, command_id, cwd)?;
     }
-    crate::publication::write_once(&directory.join(crate::contract::RELEASED_FILE), b"")
-        .context("failed to release suspended command record")
+    crate::foundation::filesystem::write_once(
+        &directory.join(crate::foundation::contract::RELEASED_FILE),
+        b"",
+    )
+    .context("failed to release suspended command record")
 }
 fn marker_output(stdio: bool) -> Result<Box<dyn Write>> {
     if stdio {
         Ok(Box::new(std::io::stdout()))
     } else {
-        Ok(Box::new(crate::shim::terminal_output()?))
+        Ok(Box::new(crate::engine::console::terminal_output()?))
     }
 }
 pub(crate) fn report_boundary(
@@ -90,15 +92,15 @@ pub(crate) fn report_boundary(
     report.publish(directory)?;
     write_marker(
         output,
-        crate::contract::TERMINAL_MARKER_END,
+        crate::foundation::contract::TERMINAL_MARKER_END,
         report.command_id,
     )
 }
 fn write_marker(output: &mut impl Write, phase: &[u8], command_id: &str) -> Result<()> {
     let command_id_bytes = command_id.as_bytes();
     for (name, field) in [
-        ("code", crate::contract::TERMINAL_MARKER_CODE),
-        ("name", crate::contract::TERMINAL_MARKER_NAME),
+        ("code", crate::foundation::contract::TERMINAL_MARKER_CODE),
+        ("name", crate::foundation::contract::TERMINAL_MARKER_NAME),
         ("phase", phase),
         ("command id", command_id_bytes),
     ] {
@@ -106,9 +108,9 @@ fn write_marker(output: &mut impl Write, phase: &[u8], command_id: &str) -> Resu
     }
     let marker = [
         b"\x1b]".as_slice(),
-        crate::contract::TERMINAL_MARKER_CODE,
+        crate::foundation::contract::TERMINAL_MARKER_CODE,
         b";".as_slice(),
-        crate::contract::TERMINAL_MARKER_NAME,
+        crate::foundation::contract::TERMINAL_MARKER_NAME,
         b";".as_slice(),
         phase,
         b";".as_slice(),

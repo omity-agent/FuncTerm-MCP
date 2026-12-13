@@ -1,5 +1,5 @@
 use super::ShellIdentity;
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::environment::EnvironmentSnapshot;
 use anyhow::{Context as _, Result, ensure};
 use core::time::Duration;
 use std::path::Path;

@@ -1,57 +1,17 @@
 mod sampling;
 #[cfg(any(windows, target_os = "linux"))]
 mod vram;
+use crate::foundation::config::ResourceAlertSettings;
 use crate::runtime::protocol::{Payload, ViewResult};
 use alloc::sync::Arc;
-use anyhow::{Context as _, Result, ensure};
 use core::convert::Infallible;
-use core::str::FromStr;
 use core::time::Duration;
 use parking_lot::RwLock;
-use serde::Deserialize;
-use std::env::{self, VarError};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_SAMPLE_AGE: Duration = Duration::from_secs(3);
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub(crate) struct ResourceAlertSettings {
-    enabled: bool,
-    cpu_percent: u8,
-    ram_percent: u8,
-    vram_percent: u8,
-}
-impl ResourceAlertSettings {
-    pub(crate) fn apply_environment(&mut self) -> Result<()> {
-        read_override("FUNCTERM_RESOURCE_ALERTS", &mut self.enabled)?;
-        for (name, threshold) in [
-            ("FUNCTERM_RESOURCE_CPU_PERCENT", &mut self.cpu_percent),
-            ("FUNCTERM_RESOURCE_RAM_PERCENT", &mut self.ram_percent),
-            ("FUNCTERM_RESOURCE_VRAM_PERCENT", &mut self.vram_percent),
-        ] {
-            read_override(name, threshold)?;
-            ensure!(*threshold <= 100, "{name} must be an integer in 0..=100");
-        }
-        Ok(())
-    }
-}
-fn read_override<T>(name: &str, value: &mut T) -> Result<()>
-where
-    T: FromStr,
-    T::Err: core::error::Error + Send + Sync + 'static,
-{
-    match env::var(name) {
-        Ok(setting) => {
-            *value = setting
-                .parse()
-                .with_context(|| format!("invalid value in {name}"))?;
-        }
-        Err(VarError::NotPresent) => {}
-        Err(error) => return Err(error).with_context(|| format!("failed to read {name}")),
-    }
-    Ok(())
-}
 struct AlertSample {
     sampled_at: Instant,
     warnings: String,

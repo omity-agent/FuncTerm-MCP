@@ -1,5 +1,6 @@
-use super::{exit_code, invocation, routing, spawning, stdio};
-use crate::contract::{
+use super::{exit_code, invocation, routing, spawning};
+use crate::engine::console;
+use crate::foundation::contract::{
     CommandOutcome, CommandReport, SESSION_COMMANDS_DIRECTORY, command_directory,
 };
 use crate::runtime::protocol::{EnvironmentSnapshot, environment_name_equals};
@@ -87,13 +88,17 @@ fn hand_off(tab_root: &Path, command_id: &str, cwd: &Path, started: Instant) -> 
         );
         return Ok(());
     }
-    let cwd_text = crate::text::path_text(cwd, "child shell working directory")?;
+    let cwd_text = crate::foundation::filesystem::path_text(cwd, "child shell working directory")?;
     let report = CommandReport {
         command_id,
         elapsed: Some(started.elapsed()),
         cwd: cwd_text.as_str(),
         outcome: CommandOutcome::HandedOff,
     };
-    crate::app::command_state::report_boundary(&report, &directory, &mut stdio::terminal_output()?)
-        .context("failed to publish nested shell handoff")
+    crate::engine::command_state::report_boundary(
+        &report,
+        &directory,
+        &mut console::terminal_output()?,
+    )
+    .context("failed to publish nested shell handoff")
 }

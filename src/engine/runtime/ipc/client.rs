@@ -1,5 +1,5 @@
 use super::endpoint::ClientConnection;
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::protocol::{Payload, Request, RequestKind, RequestRejected, Response};
 use anyhow::{Context as _, Result};
 use std::io;
@@ -59,7 +59,7 @@ impl DaemonClient {
     }
 }
 pub(crate) fn run_daemon_launcher() -> Result<()> {
-    let settings = crate::runtime::config::load()?;
+    let settings = crate::foundation::config::load()?;
     super::daemon_spawn::run_launcher(&settings.daemon_service_name)
 }
 pub(super) async fn probe(settings: &Settings) -> Result<bool> {

@@ -3,7 +3,7 @@ mod helper_process;
 mod stream_capture;
 mod submission_state;
 use super::super::{VariableNamespace, variables};
-use crate::contract::POWERSHELL_DISPATCHER_FUNCTION;
+use crate::foundation::contract::POWERSHELL_DISPATCHER_FUNCTION;
 pub(in crate::shell) fn wrapper() -> String {
     static SCRIPT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let helper = helper_process::SOURCE;

@@ -1,4 +1,4 @@
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::daemon::dispatch::Dispatcher;
 use crate::runtime::daemon::report::StartupReporter;
 use crate::runtime::protocol::time_consumption::{self, ProcessingTime};

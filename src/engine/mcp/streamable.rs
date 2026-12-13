@@ -1,5 +1,6 @@
 use super::{McpServer, invocation::Backend};
-use crate::runtime::{config::Settings, daemon::dispatch::Dispatcher};
+use crate::foundation::config::Settings;
+use crate::runtime::daemon::dispatch::Dispatcher;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use axum::Router;

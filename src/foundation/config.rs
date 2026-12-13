@@ -1,9 +1,13 @@
-use crate::engine::{mcp::WaitTimeoutSettings, privileges::FixPrivilege};
-use crate::runtime::{daemon::resource_alerts::ResourceAlertSettings, protocol::OutputMode};
+mod policy;
+mod transport;
+pub(crate) use transport::IpcSettings;
+mod timeouts;
 use alloc::collections::BTreeMap;
 use anyhow::{Context as _, Result, ensure};
-use core::{str::FromStr, time::Duration};
+use core::str::FromStr;
+pub(crate) use policy::{FixPrivilege, OutputMode, ResourceAlertSettings};
 use serde::Deserialize;
+pub(crate) use timeouts::{WaitTimeoutMultiplier, WaitTimeoutSettings, wait_timeout_from_seconds};
 const SETTINGS: &str = include_str!("../../settings.toml");
 pub(crate) const DAEMON_SERVICE_NAME_ENV: &str = "FUNCTERM_DAEMON_SERVICE_NAME";
 pub(crate) const MCP_SINGLE_PARAMETER_RUN_ENV: &str = "FUNCTERM_MCP_SINGLE_PARAMETER_RUN";
@@ -35,47 +39,6 @@ pub(crate) struct Settings {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct BenchmarkSettings {
     pub(crate) processing_timing: bool,
-}
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct IpcSettings {
-    pub(crate) setup_timeout_seconds: f64,
-    pub(crate) shutdown_timeout_seconds: f64,
-    pub(crate) max_frame_bytes: usize,
-    pub(crate) blocking_concurrency: usize,
-    #[cfg(windows)]
-    pub(crate) windows_access_control: String,
-    #[cfg(windows)]
-    pub(crate) windows_security_label: String,
-}
-impl IpcSettings {
-    pub(crate) fn setup_timeout(&self) -> Result<Duration> {
-        Duration::try_from_secs_f64(self.setup_timeout_seconds)
-            .context("ipc.setup_timeout_seconds must be finite and non-negative")
-    }
-    pub(crate) fn shutdown_timeout(&self) -> Result<Duration> {
-        Duration::try_from_secs_f64(self.shutdown_timeout_seconds)
-            .context("ipc.shutdown_timeout_seconds must be finite and non-negative")
-    }
-    fn validate(&self) -> Result<()> {
-        ensure!(
-            !self.setup_timeout()?.is_zero(),
-            "IPC setup timeout is zero"
-        );
-        ensure!(
-            !self.shutdown_timeout()?.is_zero(),
-            "IPC shutdown timeout is zero"
-        );
-        ensure!(
-            self.max_frame_bytes > 0 && u32::try_from(self.max_frame_bytes).is_ok(),
-            "ipc.max_frame_bytes must be in 1..=4294967295"
-        );
-        ensure!(
-            self.blocking_concurrency > 0
-                && self.blocking_concurrency <= tokio::sync::Semaphore::MAX_PERMITS,
-            "ipc.blocking_concurrency is outside the supported semaphore range"
-        );
-        Ok(())
-    }
 }
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct McpSettings {
@@ -132,7 +95,7 @@ pub(crate) fn load() -> Result<Settings> {
         settings.terminal_rows > 0 && settings.terminal_cols > 0,
         "terminal_rows and terminal_cols must be positive"
     );
-    crate::contract::validate_window_title(&settings.terminal_model_title)?;
+    crate::foundation::contract::validate_window_title(&settings.terminal_model_title)?;
     settings.ipc.validate()?;
     settings.resource_alerts.apply_environment()?;
     apply_parsed_override(

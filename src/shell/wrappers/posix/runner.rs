@@ -1,5 +1,5 @@
 use super::PosixDialect;
-use crate::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
+use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
 pub(super) fn helpers(dialect: PosixDialect) -> String {
     format!(
         r#"functerm_restore_command_environment() {{

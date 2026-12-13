@@ -1,12 +1,12 @@
-use super::super::tab::Tab;
+use super::super::tab::TabOperation;
 use super::{ManagedCommand, SessionEnd};
 use crate::runtime::protocol::RequestRejected;
 use crate::runtime::session::records::{create_record, discard_record};
 use alloc::sync::Arc;
 use anyhow::Result;
-impl Tab {
+impl TabOperation {
     pub(in crate::engine::runtime::session::manager) fn dispatch_command(
-        self: &Arc<Self>,
+        &mut self,
         command_id: String,
         command_text: &str,
         separate_output: bool,

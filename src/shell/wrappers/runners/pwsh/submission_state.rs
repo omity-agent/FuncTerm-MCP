@@ -1,4 +1,6 @@
-use crate::contract::{COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, HELPER_EXECUTABLE_ENV};
+use crate::foundation::contract::{
+    COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, HELPER_EXECUTABLE_ENV,
+};
 pub(super) fn source() -> String {
     format!(
         r#"public sealed class FuncTermNativeWrite : ArgumentTransformationAttribute {{

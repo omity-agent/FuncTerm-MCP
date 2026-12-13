@@ -1,5 +1,5 @@
-use crate::engine::privileges::{ShellIdentity, query_process};
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::environment::EnvironmentSnapshot;
+use crate::foundation::privileges::{ShellIdentity, query_process};
 use anyhow::{Context as _, Result, ensure};
 use itertools::Itertools as _;
 use semver::Version;

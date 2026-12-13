@@ -1,23 +1,18 @@
-use crate::engine::privileges::ShellIdentity;
-use crate::runtime::config::Settings;
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::config::Settings;
+use crate::foundation::environment::EnvironmentSnapshot;
+use crate::foundation::privileges::ShellIdentity;
 mod drivers;
 mod executable;
 pub(crate) mod frame;
 pub mod quote;
 pub(crate) mod shims;
 mod wrappers;
+pub(crate) use crate::foundation::environment::ShellStartup;
 use alloc::borrow::Cow;
 use anyhow::{Context as _, Result};
 pub(crate) use drivers::DispatchWake;
 pub(crate) use executable::ShellChoice;
-use std::ffi::OsString;
 use std::path::Path;
-pub(crate) struct ShellStartup {
-    pub(crate) args: Vec<String>,
-    pub(crate) env: Vec<(OsString, OsString)>,
-    pub(crate) ready_file: std::path::PathBuf,
-}
 impl ShellChoice {
     pub(crate) fn executable_path(
         self,
@@ -42,13 +37,13 @@ impl ShellChoice {
     }
     pub(crate) const fn source_file(self) -> &'static str {
         match self {
-            Self::Cmd => crate::contract::COMMAND_SCRIPT_FILE,
+            Self::Cmd => crate::foundation::contract::COMMAND_SCRIPT_FILE,
             Self::PowerShell
             | Self::Bash
             | Self::NuShell
             | Self::Zsh
             | Self::Bun
-            | Self::Python => crate::contract::COMMAND_FILE,
+            | Self::Python => crate::foundation::contract::COMMAND_FILE,
         }
     }
     pub(crate) fn prepare_command(self, directory: &Path) -> Result<()> {

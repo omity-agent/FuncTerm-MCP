@@ -5,7 +5,7 @@ mod foreground;
 mod input;
 pub(super) mod process;
 use super::command::ManagedCommand;
-use crate::contract::DISPATCH_FILE;
+use crate::foundation::contract::DISPATCH_FILE;
 use crate::runtime::session::observation::{PathEvents, PathWatch};
 use crate::runtime::session::records::CommandRecord;
 use crate::runtime::session::terminal::{CommandCapture, Terminal};
@@ -106,19 +106,22 @@ impl ShellSession {
         let command_source = choice.command_source(command);
         fs_err::write(&record.source, command_source)?;
         fs_err::write(
-            record.directory.join(crate::contract::TITLE_FILE),
+            record
+                .directory
+                .join(crate::foundation::contract::TITLE_FILE),
             self.title(),
         )
         .context("failed to write command title")?;
-        let cwd = crate::text::path_text(&self.cwd(), "command working directory")?;
-        let dispatch = sonic_rs::to_vec(&crate::contract::CommandDispatch {
+        let cwd =
+            crate::foundation::filesystem::path_text(&self.cwd(), "command working directory")?;
+        let dispatch = sonic_rs::to_vec(&crate::foundation::contract::CommandDispatch {
             command_id,
             working_directory: &cwd,
             separate_output,
         })
         .context("failed to encode command dispatch")?;
         let dispatch_file = frame.state_directory(&self.tab_root).join(DISPATCH_FILE);
-        crate::publication::write_replace(&dispatch_file, dispatch)
+        crate::foundation::filesystem::write_replace(&dispatch_file, dispatch)
             .context("failed to publish command dispatch")?;
         let DispatchWake::Keyboard(invocation) = delivery else {
             return Ok(());

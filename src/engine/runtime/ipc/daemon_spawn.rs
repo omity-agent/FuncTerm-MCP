@@ -1,4 +1,4 @@
-use crate::runtime::config::MCP_SINGLE_PARAMETER_RUN_ENV;
+use crate::foundation::config::MCP_SINGLE_PARAMETER_RUN_ENV;
 use crate::runtime::daemon::report::{
     READY_FILE_ENV, READY_STDOUT_ENV, StartupReply, StartupReporter,
 };

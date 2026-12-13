@@ -5,7 +5,7 @@ mod powershell;
 mod python;
 mod unix_shell;
 use super::ShellChoice;
-use crate::contract::{DISPATCHER_COMMAND, POWERSHELL_DISPATCHER_FUNCTION};
+use crate::foundation::contract::{DISPATCHER_COMMAND, POWERSHELL_DISPATCHER_FUNCTION};
 use alloc::borrow::Cow;
 use anyhow::{Result, bail};
 use std::ffi::OsString;
@@ -18,7 +18,7 @@ pub(crate) struct StartupContext<'value> {
     pub(crate) ready_file: &'value Path,
     pub(crate) load_profile: bool,
     pub(crate) ignore_shell_style: bool,
-    pub(crate) environment: &'value crate::runtime::protocol::EnvironmentSnapshot,
+    pub(crate) environment: &'value crate::foundation::environment::EnvironmentSnapshot,
 }
 pub(crate) struct ShellInvocation {
     line: String,

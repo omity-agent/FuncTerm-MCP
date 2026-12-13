@@ -1,4 +1,4 @@
-use crate::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
+use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
 #[derive(Clone, Copy)]
 pub(in crate::shell::wrappers) enum PosixDialect {
     Bash,

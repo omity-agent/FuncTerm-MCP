@@ -1,5 +1,6 @@
 use super::{schema, script};
-use crate::engine::privileges::FixPrivilege;
+use crate::foundation::config::FixPrivilege;
+use crate::foundation::config::{McpSettings, OutputMode};
 use crate::mcp::{
     McpServer,
     arguments::{
@@ -10,7 +11,6 @@ use crate::mcp::{
     collection::BatchOutput,
     output::{self, internal_error},
 };
-use crate::runtime::{config::McpSettings, protocol::OutputMode};
 use anyhow::{Context as _, Result};
 use core::time::Duration;
 use rmcp::{

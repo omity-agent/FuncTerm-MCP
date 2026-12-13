@@ -1,6 +1,6 @@
+use crate::foundation::config::Settings;
 use crate::runtime::{
     client,
-    config::Settings,
     protocol::{Request, format::line_terminated},
 };
 use crate::shell::ShellChoice;
@@ -126,7 +126,7 @@ pub(super) enum CliCommand {
         #[arg(long)]
         directory: PathBuf,
         #[command(flatten)]
-        options: super::command_state::CompletionOptions,
+        options: CompletionOptions,
     },
     #[command(hide = true)]
     InternalWriteStart {
@@ -182,4 +182,13 @@ pub(super) fn print_result(result: Result<String>) -> Result<()> {
     let text = line_terminated(result?);
     print!("{text}");
     Ok(())
+}
+#[derive(Clone, Copy, clap::Args, Default)]
+pub(crate) struct CompletionOptions {
+    #[arg(long)]
+    pub(super) replay_output: bool,
+    #[arg(long)]
+    pub(super) stdio: bool,
+    #[arg(long, action = clap::ArgAction::Set, default_value_t = false)]
+    pub(super) session_exit: bool,
 }

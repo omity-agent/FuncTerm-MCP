@@ -1,9 +1,9 @@
 use super::Operation as _;
+use crate::foundation::config::{McpSettings, ToolDescription};
 use crate::mcp::{
     McpServer, WaitTimeoutSettings,
     arguments::{ManualWriteInput, NewTabOptions, RunInput, ViewQuery},
 };
-use crate::runtime::config::{McpSettings, ToolDescription};
 use alloc::{borrow::Cow, collections::BTreeMap, sync::Arc};
 use anyhow::{Context as _, Result, bail};
 use rmcp::{

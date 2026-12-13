@@ -1,4 +1,4 @@
-use crate::runtime::config::IpcSettings;
+use crate::foundation::config::IpcSettings;
 use crate::runtime::protocol::{Request, Response};
 use anyhow::{Context as _, Result};
 use futures_util::{SinkExt as _, StreamExt as _};

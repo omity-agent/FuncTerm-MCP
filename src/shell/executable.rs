@@ -6,8 +6,8 @@ mod windows_installations;
 pub(crate) use self::choice::ShellChoice;
 use self::snapshot_system::SnapshotSystem;
 use super::shims;
-use crate::engine::privileges::ShellIdentity;
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::environment::EnvironmentSnapshot;
+use crate::foundation::privileges::ShellIdentity;
 use anyhow::{Context as _, Result, bail};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -71,7 +71,7 @@ fn is_rejected_executable(
 fn is_inherited_shim(path: &Path, inherited_shim: Option<&OsStr>) -> Result<bool> {
     #[cfg(windows)]
     if let Some(parent) = path.parent() {
-        let entrypoint = parent.join(crate::contract::EXECUTABLE_NAME);
+        let entrypoint = parent.join(crate::foundation::contract::EXECUTABLE_NAME);
         if entrypoint.try_exists()? && same_file::is_same_file(path, &entrypoint)? {
             return Ok(true);
         }

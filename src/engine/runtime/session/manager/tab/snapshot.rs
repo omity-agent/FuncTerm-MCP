@@ -2,7 +2,7 @@ use super::super::shell_session::ShellSession;
 use crate::runtime::protocol::{ShellView, ViewResult};
 use anyhow::Result;
 use bytestring::ByteString;
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::engine::runtime::session::manager) struct TabSnapshot {
     screen: ByteString,
     cwd: String,
@@ -12,7 +12,7 @@ pub(in crate::engine::runtime::session::manager) struct TabSnapshot {
 }
 impl TabSnapshot {
     pub(super) fn from_session(session: &ShellSession) -> Result<Self> {
-        let cwd = crate::text::path_text(&session.cwd(), "cwd")?;
+        let cwd = crate::foundation::filesystem::path_text(&session.cwd(), "cwd")?;
         let current_screen = session.screen_contents();
         let screen = if current_screen.is_empty() {
             cwd.clone().into()

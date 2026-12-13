@@ -121,3 +121,44 @@ fn assert_stopped(service: &str) {
         .try_lock()
         .unwrap_or_else(|error| panic!("daemon instance lock is still held: {error}"));
 }
+#[test]
+fn stop_cancels_shell_waiting_for_profile() {
+    let guard = locked_with_env(&[("FUNCTERM_SHELL_LOAD_PROFILE", "true")]);
+    let root = temp_root();
+    let startup = root.join("waiting-profile.py");
+    let started = root.join("profile-started");
+    fs_err::write(
+        &startup,
+        "import pathlib, time\npathlib.Path('profile-started').touch()\ntime.sleep(40)\n",
+    )
+    .unwrap();
+    let mut env = guard.env();
+    env.push((
+        "PYTHONSTARTUP".to_owned(),
+        startup.to_str().unwrap().to_owned(),
+    ));
+    let pending = thread::spawn(move || {
+        run_cli_with_env(
+            &[
+                "new-tab",
+                "--starting-shell",
+                "python",
+                "--starting-directory",
+                root.to_str().unwrap(),
+            ],
+            &env,
+        )
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !started.try_exists().unwrap() {
+        assert!(
+            !pending.is_finished() && std::time::Instant::now() < deadline,
+            "profile did not start"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let stopping = std::time::Instant::now();
+    assert_lifecycle("stop", "stopped");
+    assert!(stopping.elapsed() < Duration::from_secs(20));
+    assert!(!pending.join().unwrap().status.success());
+}

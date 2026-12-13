@@ -1,5 +1,5 @@
 use super::{receipt::CommandReceipt, report_boundary};
-use crate::contract::{
+use crate::foundation::contract::{
     CommandDispatch, CommandOutcome, CommandReport, DISPATCH_FILE, SESSION_COMMANDS_DIRECTORY,
     STDERR_FILE, command_directory,
 };
@@ -21,7 +21,7 @@ pub(crate) fn claim_command(
     let prepared = (|| {
         let receipt = prepare(&dispatch, &directory, shell)?.encode(shell)?;
         if let Some(path) = output_file {
-            crate::publication::write_replace(path, &receipt).map_err(|error| {
+            crate::foundation::filesystem::write_replace(path, &receipt).map_err(|error| {
                 tracing::debug!(?error, "command receipt publication failed");
                 anyhow::anyhow!("failed to publish command receipt")
             })?;
@@ -60,7 +60,10 @@ fn prepare(
     shell.prepare_command(directory)?;
     Ok(CommandReceipt {
         command_id: dispatch.command_id.clone(),
-        directory: crate::text::path_text(directory, "claimed command directory")?,
+        directory: crate::foundation::filesystem::path_text(
+            directory,
+            "claimed command directory",
+        )?,
         working_directory: dispatch.working_directory.clone(),
         separate_output: dispatch.separate_output,
     })
@@ -71,15 +74,18 @@ fn publish_preparation_failure(
     error: &anyhow::Error,
 ) -> Result<()> {
     let stderr = directory.join(STDERR_FILE);
-    crate::publication::write_replace(&stderr, format!("failed to prepare command: {error:#}\n"))?;
-    let mut terminal = crate::shim::terminal_output()?;
+    crate::foundation::filesystem::write_replace(
+        &stderr,
+        format!("failed to prepare command: {error:#}\n"),
+    )?;
+    let mut terminal = crate::engine::console::terminal_output()?;
     super::write_start_to(command_id, directory, &mut terminal)?;
     std::io::Write::write_all(
         &mut terminal,
         format!("failed to prepare command: {error:#}\n").as_bytes(),
     )
     .context("failed to report command preparation failure to terminal")?;
-    let cwd = crate::text::path_text(
+    let cwd = crate::foundation::filesystem::path_text(
         &std::env::current_dir().context("failed to read preparation working directory")?,
         "preparation working directory",
     )?;

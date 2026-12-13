@@ -1,4 +1,4 @@
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use serde::{Deserialize, Serialize};
 #[derive(
     Clone,

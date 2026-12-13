@@ -1,7 +1,8 @@
-use crate::contract::{CommandReport, RELEASED_FILE, STDERR_FILE, STDOUT_FILE};
+use super::observation::PathEvents;
+use crate::foundation::contract::{CommandReport, RELEASED_FILE, STDERR_FILE, STDOUT_FILE};
 use crate::runtime::protocol::{CommandOutput, CommandSnapshot, CommandView};
 use crate::shell::ShellChoice;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use core::time::Duration;
 use fs_err as fs;
 use std::path::{Path, PathBuf};
@@ -82,4 +83,19 @@ pub(super) fn command_note(output: &CommandOutput, extra: &str) -> String {
         );
     }
     lines.join("\n")
+}
+impl CommandRecord {
+    pub(super) async fn wait_released(&self, events: &PathEvents) -> Result<()> {
+        events
+            .wait(Duration::MAX, || {
+                self.released.try_exists().with_context(|| {
+                    format!(
+                        "failed to inspect command release {}",
+                        self.released.display()
+                    )
+                })
+            })
+            .await?;
+        Ok(())
+    }
 }

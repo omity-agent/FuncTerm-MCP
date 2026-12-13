@@ -1,9 +1,9 @@
 use super::super::tab::Tab;
 use super::ManagedCommand;
 use super::settlement::wait_for_resumption;
-use crate::contract::{CommandOutcome, CommandReport};
+use crate::foundation::contract::{CommandOutcome, CommandReport};
 use crate::runtime::session::observation::PathEvents;
-use crate::runtime::session::records::remove_record_directory;
+use crate::runtime::session::records::{CommandRecord, remove_record_directory};
 use crate::runtime::session::terminal::{ShellPrompt, Terminal};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
@@ -60,8 +60,10 @@ impl Tab {
                 }
             };
             let command_id = command.id().to_owned();
+            let record=Arc::clone(&command.record);
+            drop(command);
             if let Err(error) = tab
-                .cleanup_command_record(command, observed, &terminal, &events)
+                .cleanup_command_record(record, observed, &terminal, &events)
                 .await
             {
                 tracing::error!(%command_id, "failed to clean command record");
@@ -112,7 +114,7 @@ impl Tab {
     }
     async fn cleanup_command_record(
         self: &Arc<Self>,
-        command: Arc<ManagedCommand>,
+        record: Arc<CommandRecord>,
         outcome: CommandOutcome,
         terminal: &Terminal,
         events: &PathEvents,
@@ -121,12 +123,12 @@ impl Tab {
             tokio::select! {
                 biased;
                 stopped = terminal.wait_for_shutdown() => return stopped,
-                released = command.wait_released(events) => released?,
+                released = record.wait_released(events) => released?,
             }
         }
         self.with_operation(move |tab| {
             if tab.has_session() {
-                remove_record_directory(command.record())?;
+                remove_record_directory(&record)?;
             }
             Ok(())
         })

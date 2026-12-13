@@ -1,6 +1,6 @@
 use super::{ShellChoice, ShellStartup, drivers, shims};
-use crate::contract::SESSION_STATE_DIRECTORY;
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::contract::SESSION_STATE_DIRECTORY;
+use crate::foundation::environment::EnvironmentSnapshot;
 use anyhow::{Context as _, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -121,7 +121,7 @@ impl ShellRoute {
     pub(crate) fn publish(&self, tab_root: &Path) -> Result<()> {
         let path = route_file(tab_root);
         let bytes = sonic_rs::to_vec(self).context("failed to encode active shell route")?;
-        crate::publication::write_replace(&path, bytes)
+        crate::foundation::filesystem::write_replace(&path, bytes)
             .context("failed to publish active shell route")
     }
     pub(crate) fn read(tab_root: &Path) -> Result<Self> {

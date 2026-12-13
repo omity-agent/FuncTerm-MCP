@@ -1,4 +1,4 @@
-use crate::runtime::config::IpcSettings;
+use crate::foundation::config::IpcSettings;
 use anyhow::{Context as _, Result, ensure};
 use interprocess::os::windows::security_descriptor::{
     AsSecurityDescriptor as _, AsSecurityDescriptorExt as _, SecurityDescriptor,
@@ -22,7 +22,7 @@ pub(super) fn descriptor(settings: &IpcSettings) -> Result<SecurityDescriptor> {
         descriptor.sacl()?.is_some(),
         "Windows IPC security label has no SACL"
     );
-    let user = crate::engine::privileges::user_sid()?;
+    let user = crate::foundation::privileges::user_sid()?;
     ensure!(
         settings.windows_access_control.contains("{user_sid}"),
         "windows_access_control has no Daemon user SID placeholder"

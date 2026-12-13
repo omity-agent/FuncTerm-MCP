@@ -60,6 +60,6 @@ impl StartupReporter {
     }
 }
 fn write_startup_file(path: &std::path::Path, text: &str) -> Result<()> {
-    crate::publication::write_replace(path, text)
+    crate::foundation::filesystem::write_replace(path, text)
         .with_context(|| format!("failed to publish startup report {}", path.display()))
 }

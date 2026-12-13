@@ -1,8 +1,7 @@
 use super::interface::{self, Args, CliCommand, DaemonCommand, print_result};
-use crate::runtime::protocol::{
-    EnvironmentSnapshot, KeyboardInput, Request, wait_timeout_from_seconds,
-};
-use crate::runtime::{config, service_control};
+use crate::foundation::config::{self, wait_timeout_from_seconds};
+use crate::runtime::protocol::{EnvironmentSnapshot, KeyboardInput, Request};
+use crate::runtime::service_control;
 use anyhow::{Context as _, Result};
 use base64_turbo::STANDARD;
 use clap::Parser as _;
@@ -19,15 +18,18 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         CliCommand::InternalRunDaemon => crate::runtime::daemon::run(config::load()?).await,
         #[cfg(unix)]
         CliCommand::InternalRunShell { uid, command } => {
-            crate::engine::privileges::run_shell(uid, &command)
+            crate::foundation::privileges::run_shell(uid, &command)
         }
         #[cfg(windows)]
         CliCommand::InternalQueryShell {
             require_ordinary,
             command,
         } => {
-            return crate::engine::privileges::query_process::execute(&command, require_ordinary)
-                .map(crate::shim::process_exit);
+            return crate::foundation::privileges::query_process::execute(
+                &command,
+                require_ordinary,
+            )
+            .map(crate::shim::process_exit);
         }
         #[cfg(windows)]
         CliCommand::InternalPtyHost {
@@ -36,7 +38,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             starting_directory,
             command,
         } => {
-            return crate::engine::privileges::stream_host::run(
+            return crate::foundation::privileges::stream_host::run(
                 rows,
                 cols,
                 &starting_directory,
@@ -46,14 +48,14 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         }
         #[cfg(windows)]
         CliCommand::InternalCmdPath { startup_directory } => print_result(
-            crate::app::command_state::cmd_search_path(&startup_directory),
+            crate::engine::command_state::cmd_search_path(&startup_directory),
         ),
         CliCommand::InternalClaimCommand {
             session_root,
             shell,
             output_file,
         } => {
-            let receipt = crate::app::command_state::claim_command(
+            let receipt = crate::engine::command_state::claim_command(
                 &session_root,
                 shell,
                 output_file.as_deref(),
@@ -71,24 +73,25 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             cwd,
             directory,
             options,
-        } => crate::app::command_state::complete(
-            &crate::contract::CommandReport {
+        } => crate::engine::command_state::complete(
+            &crate::foundation::contract::CommandReport {
                 command_id: &command_id,
                 elapsed: time_consumption,
                 cwd: &cwd,
-                outcome: crate::contract::CommandOutcome::Returned {
+                outcome: crate::foundation::contract::CommandOutcome::Returned {
                     exit_code,
                     shell_exit: options.session_exit,
                 },
             },
             &directory,
-            options,
+            options.stdio,
+            options.replay_output,
         ),
         CliCommand::InternalWriteStart {
             command_id,
             directory,
             stdio,
-        } => crate::app::command_state::write_start(&command_id, &directory, stdio),
+        } => crate::engine::command_state::write_start(&command_id, &directory, stdio),
         CliCommand::Mcp(options) => options.run().await,
         CliCommand::Daemon { command } => {
             let mut settings = config::load()?;
@@ -129,7 +132,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         } => {
             let settings = config::load()?;
             let request = Request::NewTab {
-                starting_directory: crate::runtime::working_dir::resolve(
+                starting_directory: crate::foundation::filesystem::resolve(
                     starting_directory.as_deref(),
                 )?,
                 starting_shell,

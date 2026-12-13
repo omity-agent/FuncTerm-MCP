@@ -1,6 +1,6 @@
 mod echo_control;
 mod transport;
-use crate::contract::{
+use crate::foundation::contract::{
     COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, DISPATCH_FILE, HELPER_EXECUTABLE_ENV,
 };
 pub(super) const fn host_script() -> &'static str {

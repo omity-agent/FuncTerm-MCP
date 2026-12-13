@@ -2,12 +2,12 @@ use anyhow::{Context as _, Result};
 use std::io::Write;
 use std::path::Path;
 pub(super) fn restore(output: &mut impl Write, directory: &Path, stdio: bool) -> Result<()> {
-    let title = std::fs::read_to_string(directory.join(crate::contract::TITLE_FILE))
+    let title = std::fs::read_to_string(directory.join(crate::foundation::contract::TITLE_FILE))
         .context("failed to read command title")?;
-    crate::contract::validate_window_title(&title)?;
+    crate::foundation::contract::validate_window_title(&title)?;
     if stdio {
         return output
-            .write_all(crate::contract::window_title_sequence(&title)?.as_bytes())
+            .write_all(crate::foundation::contract::window_title_sequence(&title)?.as_bytes())
             .context("failed to restore terminal title");
     }
     apply(output, &title)
@@ -23,6 +23,6 @@ fn apply(_output: &mut impl Write, title: &str) -> Result<()> {
 #[cfg(unix)]
 fn apply(output: &mut impl Write, title: &str) -> Result<()> {
     output
-        .write_all(crate::contract::window_title_sequence(title)?.as_bytes())
+        .write_all(crate::foundation::contract::window_title_sequence(title)?.as_bytes())
         .context("failed to restore terminal title")
 }

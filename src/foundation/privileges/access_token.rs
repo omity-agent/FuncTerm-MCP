@@ -1,6 +1,6 @@
 use super::desktop_host;
-use crate::runtime::config::Settings;
-use crate::runtime::protocol::RequestRejected;
+use crate::foundation::RequestRejected;
+use crate::foundation::config::Settings;
 use anyhow::{Context as _, Result, ensure};
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use windows::Win32::{

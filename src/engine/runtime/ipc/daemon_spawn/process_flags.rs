@@ -97,7 +97,7 @@ fn current_job_state() -> JobState {
 #[cfg(windows)]
 pub(super) fn spawn_with_shell_parent(service_name: &str) -> Result<()> {
     use windows_spawn::{CreationFlags, ParentProcess, SpawnOptions, Stdio};
-    let shell_process = crate::engine::privileges::desktop_host::open()?;
+    let shell_process = crate::foundation::privileges::desktop_host::open()?;
     let parent = ParentProcess::from_handle(shell_process)?;
     let executable = std::env::current_exe().context("failed to locate current executable")?;
     let mut command = windows_spawn::Command::new(executable);

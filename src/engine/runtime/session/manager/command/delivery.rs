@@ -44,6 +44,7 @@ impl Tab {
         terminal
             .wait_for_visible_change(revision, wait_timeout)
             .await?;
-        self.with_operation(|tab| tab.tab_view()).await
+        self.with_operation(super::super::tab::TabOperation::tab_view)
+            .await
     }
 }

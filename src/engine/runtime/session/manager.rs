@@ -1,13 +1,14 @@
 mod command;
+mod executor;
 mod launcher;
 mod shell_session;
 mod tab;
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::protocol::{EnvironmentSnapshot, OutputTokenizer, RequestRejected};
 use crate::shell::ShellChoice;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
-use parking_lot::RwLock;
+use executor::BlockingExecutor;
 use shell_session::process;
 use std::path::{Path, PathBuf};
 use tokio::sync::Semaphore;
@@ -17,7 +18,8 @@ pub(crate) struct Manager {
     tabs: Arc<tab::TabDirectory>,
     blocking: BlockingExecutor,
     tokenizer: Arc<OutputTokenizer>,
-    accepting_tabs: RwLock<bool>,
+    startups: TaskTracker,
+    launch_slots: Arc<Semaphore>,
     supervisors: TaskTracker,
     shutdown_timeout: core::time::Duration,
 }
@@ -29,25 +31,24 @@ impl Manager {
         let blocking = BlockingExecutor::new(settings.ipc.blocking_concurrency);
         let tokenizer = Arc::new(OutputTokenizer::new(&settings.output_token_encoding)?);
         let shutdown_timeout = settings.ipc.shutdown_timeout()?;
+        let launch_slots = Arc::new(Semaphore::new(settings.ipc.blocking_concurrency));
         Ok(Self {
             launcher: launcher::ShellLauncher::new(settings)?,
-            tabs: Arc::default(),
+            tabs: Arc::new(tab::TabDirectory::new(blocking.clone())?),
             blocking,
             tokenizer,
-            accepting_tabs: RwLock::new(true),
+            startups: TaskTracker::new(),
+            launch_slots,
             supervisors: TaskTracker::new(),
             shutdown_timeout,
         })
     }
     pub(crate) async fn shutdown(self: &Arc<Self>) -> Result<()> {
         tracing::debug!("waiting for in-flight tab creation before shutdown");
-        let manager = Arc::clone(self);
-        self.blocking
-            .run(move || {
-                *manager.accepting_tabs.write() = false;
-                Ok(())
-            })
-            .await?;
+        self.launch_slots.close();
+        self.startups.close();
+        self.launcher.cancel_startup();
+        self.startups.wait().await;
         tracing::debug!("closing daemon tabs");
         let closed = self.tabs.close_all().await;
         self.supervisors.close();
@@ -58,7 +59,7 @@ impl Manager {
         closed?;
         let shutting_down = Arc::clone(self);
         self.blocking
-            .run(move || shutting_down.launcher.cleanup())
+            .run(move |_permit| shutting_down.launcher.cleanup())
             .await?;
         tracing::debug!("daemon terminal session shutdown completed");
         Ok(())
@@ -71,10 +72,18 @@ impl Manager {
         elevated: bool,
         environment: EnvironmentSnapshot,
     ) -> Result<String> {
+        let slot = Arc::clone(&self.launch_slots)
+            .acquire_owned()
+            .await
+            .context("daemon is shutting down")?;
         let manager = Arc::clone(self);
         self.blocking
-            .run(move || {
+            .run(move |permit| {
+                let _slot = slot;
+                let _launch = manager.startups.token();
+                ensure!(!manager.startups.is_closed(), "daemon is shutting down");
                 manager.launch_tab(
+                    permit,
                     &starting_directory,
                     starting_shell,
                     load_profile,
@@ -86,14 +95,13 @@ impl Manager {
     }
     fn launch_tab(
         &self,
+        permit: tokio::sync::OwnedSemaphorePermit,
         starting_directory: &Path,
         starting_shell: ShellChoice,
         load_profile: bool,
         elevated: bool,
         environment: EnvironmentSnapshot,
     ) -> Result<String> {
-        let accepting = self.accepting_tabs.read();
-        ensure!(*accepting, "daemon is shutting down");
         match starting_directory.metadata() {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Err(invalid_directory(starting_directory).into()),
@@ -111,6 +119,7 @@ impl Manager {
         }
         let tab_id = self.tabs.next_tab_id();
         let session = self.launcher.launch(
+            permit,
             &tab_id,
             starting_directory,
             starting_shell,
@@ -121,6 +130,7 @@ impl Manager {
         let terminal = session.terminal();
         let tab = Arc::new(tab::Tab::new(
             tab_id.clone(),
+            Arc::downgrade(&self.tabs),
             session,
             self.blocking.clone(),
             Arc::clone(&self.tokenizer),
@@ -128,7 +138,6 @@ impl Manager {
         )?);
         self.tabs.insert(Arc::clone(&tab));
         tab.supervise_lifetime(terminal);
-        drop(accepting);
         Ok(tab_id)
     }
 }
@@ -137,32 +146,4 @@ fn invalid_directory(path: &Path) -> RequestRejected {
         "starting_directory does not exist or is not a directory: {}",
         path.display()
     ))
-}
-#[derive(Clone)]
-pub(super) struct BlockingExecutor {
-    permits: Arc<Semaphore>,
-}
-impl BlockingExecutor {
-    fn new(concurrency: usize) -> Self {
-        Self {
-            permits: Arc::new(Semaphore::new(concurrency)),
-        }
-    }
-    pub(super) async fn run<T, F>(&self, operation: F) -> Result<T>
-    where
-        T: Send + 'static,
-        F: FnOnce() -> Result<T> + Send + 'static,
-    {
-        let collector = crate::runtime::protocol::time_consumption::current();
-        let permit = Arc::clone(&self.permits)
-            .acquire_owned()
-            .await
-            .context("blocking executor is closed")?;
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            crate::runtime::protocol::time_consumption::blocking(collector, operation)
-        })
-        .await
-        .context("blocking operation worker failed")?
-    }
 }

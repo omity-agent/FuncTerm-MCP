@@ -53,7 +53,7 @@ impl Terminal {
         model_title: &str,
         writer: Arc<Mutex<Box<dyn Write + Send>>>,
     ) -> Result<Arc<Self>> {
-        let initial_title = crate::contract::window_title_sequence(model_title)?;
+        let initial_title = crate::foundation::contract::window_title_sequence(model_title)?;
         let responder = PtyResponder::new(writer);
         let mut screen = CommandScreen::new(size, Box::new(responder.clone()));
         screen.model.advance_bytes(initial_title.as_bytes());

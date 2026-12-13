@@ -1,4 +1,5 @@
-use super::{real_executable, stdio};
+use super::real_executable;
+use crate::engine::console;
 use crate::shell::{ShellChoice, ShellStartup};
 use anyhow::{Context as _, Result};
 #[cfg(windows)]
@@ -8,7 +9,7 @@ pub(super) fn spawn_shell(choice: ShellChoice, startup: ShellStartup) -> Result<
     let executable = real_executable(choice)?;
     let mut command = process_command(&executable, &startup.args)?;
     command.env_clear().envs(startup.env);
-    stdio::attach_session_stdio(&mut command)?;
+    console::attach_session_stdio(&mut command)?;
     command
         .spawn()
         .with_context(|| format!("failed to spawn {}", choice.canonical_name()))

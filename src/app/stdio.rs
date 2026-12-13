@@ -1,6 +1,5 @@
 use super::interface::RunModeOptions;
-use crate::engine::{mcp::WaitTimeoutMultiplier, privileges::FixPrivilege};
-use crate::runtime::{config, protocol::OutputMode};
+use crate::foundation::config::{self, FixPrivilege, OutputMode, WaitTimeoutMultiplier};
 use anyhow::Result;
 #[derive(Default, clap::Args)]
 pub(super) struct Options {

@@ -1,4 +1,4 @@
-use crate::contract::SESSION_COMMANDS_DIRECTORY;
+use crate::foundation::contract::SESSION_COMMANDS_DIRECTORY;
 use anyhow::{Context as _, Result};
 use std::path::PathBuf;
 const DAEMON_ROOT: &str = "functerm";

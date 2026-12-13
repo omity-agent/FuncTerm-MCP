@@ -1,17 +1,5 @@
 use bytestring::ByteString;
-use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
-#[derive(Clone, Copy, Debug, ValueEnum, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum OutputMode {
-    Separated,
-    Terminal,
-}
-impl OutputMode {
-    pub(crate) const fn separate_output(self) -> bool {
-        matches!(self, Self::Separated)
-    }
-}
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) enum CommandOutput {
     Separated {

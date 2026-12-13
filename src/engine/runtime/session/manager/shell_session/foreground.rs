@@ -1,5 +1,5 @@
 use super::ShellSession;
-use crate::contract::{CommandOutcome, CommandReport, command_directory};
+use crate::foundation::contract::{CommandOutcome, CommandReport, command_directory};
 use crate::runtime::protocol::RequestRejected;
 use crate::runtime::session::terminal::ShellPrompt;
 use crate::shell::ShellChoice;
@@ -60,6 +60,6 @@ impl ShellSession {
             report.command_id == id && matches!(report.outcome, CommandOutcome::HandedOff),
             "unexpected report for suspended command"
         );
-        crate::app::command_state::release_handoff(&directory, id, &prompt.cwd, true)
+        crate::engine::command_state::release_handoff(&directory, id, &prompt.cwd, true)
     }
 }

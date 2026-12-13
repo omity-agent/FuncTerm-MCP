@@ -8,18 +8,15 @@ mod relay_process;
 #[cfg(windows)]
 pub(crate) mod stream_host;
 #[cfg(windows)]
-pub(super) mod tree_guard;
+pub(crate) mod tree_guard;
 #[cfg(unix)]
 mod unix_account;
-#[cfg(unix)]
-mod workspace_acl;
 #[cfg(windows)]
 pub(crate) use access_token::ShellIdentity;
 #[cfg(windows)]
 pub(crate) use access_token::user_sid;
 #[cfg(unix)]
 use anyhow::{Context as _, Result};
-use clap::ValueEnum;
 #[cfg(unix)]
 use portable_pty::CommandBuilder;
 use portable_pty::{Child, ChildKiller, MasterPty, SlavePty};
@@ -30,19 +27,6 @@ use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 #[cfg(unix)]
 pub(crate) use unix_account::ShellIdentity;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
-pub(crate) use workspace_acl::inherit_publication_acl;
-#[derive(Clone, Copy, Debug, ValueEnum, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum FixPrivilege {
-    Normal,
-    Elevated,
-}
-impl FixPrivilege {
-    pub(crate) const fn elevated(self) -> bool {
-        matches!(self, Self::Elevated)
-    }
-}
 pub(crate) struct PtyProcess {
     pub(crate) child: Box<dyn Child + Send + Sync>,
     pub(crate) reader: Box<dyn Read + Send>,

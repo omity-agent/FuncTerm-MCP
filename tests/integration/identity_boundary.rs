@@ -10,7 +10,6 @@ fn ordinary_client_controls_a_daemon_and_mutex_created_by_the_test_process() {
         "functerm-instance-{}",
         blake3::hash(service.as_bytes()).to_hex()
     );
-    // Keep the original mutex alive after shutdown so its security policy is exercised.
     let instance = NamedLock::create(&name).unwrap();
     let _controller = locked_with_env(&[]);
     let tab = create_tab(&temp_root(), "powershell");

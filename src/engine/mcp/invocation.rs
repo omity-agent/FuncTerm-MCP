@@ -1,6 +1,6 @@
+use crate::foundation::config::Settings;
 use crate::runtime::{
     client::DaemonClient,
-    config::Settings,
     daemon::dispatch::Dispatcher,
     protocol::{Payload, Request},
 };

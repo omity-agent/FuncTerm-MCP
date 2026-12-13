@@ -3,7 +3,7 @@ use itertools::Itertools as _;
 pub(in crate::shell) struct VariableNamespace(String);
 impl VariableNamespace {
     pub(in crate::shell) fn new() -> Self {
-        Self(crate::contract::random_suffix())
+        Self(crate::foundation::contract::random_suffix())
     }
     pub(in crate::shell) fn render(&self, template: &str) -> String {
         template.replace("@VAR_SUFFIX@", &self.0)
@@ -57,7 +57,7 @@ pub(in crate::shell) fn quoted_protected_environment_names() -> String {
         .format_with(", ", |name, format| format(&format_args!("\"{name}\"")))
         .to_string()
 }
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::environment::EnvironmentSnapshot;
 use crate::shell::{ShellChoice, quote};
 use anyhow::{Context as _, Result, bail, ensure};
 pub(in crate::shell) fn startup_environment(

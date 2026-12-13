@@ -5,7 +5,6 @@ use core::future::{Future, poll_fn};
 use core::pin::pin;
 use core::time::Duration;
 use std::time::Instant;
-
 tokio::task_local! {
     static ACTIVE: Span;
 }

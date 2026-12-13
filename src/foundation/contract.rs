@@ -96,7 +96,7 @@ impl<Text: serde::Serialize> CommandReport<Text> {
     pub(crate) fn publish(&self, directory: &std::path::Path) -> anyhow::Result<()> {
         use anyhow::Context as _;
         let bytes = sonic_rs::to_vec(self).context("failed to encode command report")?;
-        crate::publication::write_once(&directory.join(COMMAND_REPORT_FILE), bytes)
+        crate::foundation::filesystem::write_once(&directory.join(COMMAND_REPORT_FILE), bytes)
             .context("failed to publish command report")
     }
 }

@@ -1,29 +1,20 @@
 use crate::shell::ShellChoice;
-use anyhow::{Context as _, Result};
 use bytestring::ByteString;
 use core::num::NonZeroUsize;
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 mod emission;
-mod environment;
 pub(crate) mod format;
 mod kind;
 mod presentation;
 pub(crate) mod time_consumption;
 mod tokenization;
-pub(crate) use emission::{CommandOutput, OutputMode, OutputPresentation};
-pub(crate) use environment::{EnvironmentSnapshot, environment_name_equals};
+pub(crate) use crate::foundation::RequestRejected;
+pub(crate) use crate::foundation::environment::{EnvironmentSnapshot, environment_name_equals};
+pub(crate) use emission::{CommandOutput, OutputPresentation};
 pub(crate) use presentation::{CommandPresentation, ShellPresentation};
 pub(crate) use tokenization::{OutputTokenizer, OutputTokens};
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub(crate) struct RequestRejected(pub(crate) String);
-impl RequestRejected {
-    pub(crate) fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
-    }
-}
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, strum :: EnumDiscriminants)]
 #[strum_discriminants(name(RequestKind), derive(strum::Display))]
 #[strum_discriminants(strum(serialize_all = "kebab-case"))]
@@ -139,8 +130,4 @@ pub(crate) enum ViewResult {
         note: String,
         end_reason: EndReason,
     },
-}
-pub(crate) fn wait_timeout_from_seconds(seconds: f64) -> Result<Duration> {
-    Duration::try_from_secs_f64(seconds)
-        .context("wait timeout must be a finite non-negative number of seconds")
 }

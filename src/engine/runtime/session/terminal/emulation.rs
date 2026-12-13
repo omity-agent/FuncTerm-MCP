@@ -33,7 +33,6 @@ pub(super) fn emulator(size: PtySize, writer: Box<dyn Write + Send>) -> wezterm_
         env!("CARGO_PKG_VERSION"),
         writer,
     );
-    // WezTerm reserves history at construction. Enable retention after allocating the viewport.
     configuration.history.store(
         isize::MAX.cast_unsigned() - dimensions.rows,
         Ordering::Relaxed,

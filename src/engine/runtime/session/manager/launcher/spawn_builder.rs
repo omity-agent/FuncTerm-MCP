@@ -1,5 +1,5 @@
 use super::super::process;
-use crate::engine::privileges::{PtyProcess, ShellIdentity};
+use crate::foundation::privileges::{PtyProcess, ShellIdentity};
 use crate::shell::ShellStartup;
 use anyhow::{Context as _, Result};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -13,7 +13,7 @@ pub(super) fn launch(
 ) -> Result<PtyProcess> {
     #[cfg(windows)]
     if identity.needs_normal_host() {
-        return crate::engine::privileges::spawn_normal_host(
+        return crate::foundation::privileges::spawn_normal_host(
             executable,
             startup,
             starting_directory,

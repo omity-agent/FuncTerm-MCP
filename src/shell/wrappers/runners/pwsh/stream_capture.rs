@@ -1,4 +1,4 @@
-use crate::contract::{STDERR_FILE, STDOUT_FILE};
+use crate::foundation::contract::{STDERR_FILE, STDOUT_FILE};
 pub(super) fn source() -> String {
     format!(
         r#"public sealed class FuncTermOutputCapture : IDisposable {{

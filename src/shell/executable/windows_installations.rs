@@ -1,4 +1,4 @@
-use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::foundation::environment::EnvironmentSnapshot;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use windows_registry::{Key, LOCAL_MACHINE};

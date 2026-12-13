@@ -1,5 +1,5 @@
 use super::super::variables;
-use crate::contract::{
+use crate::foundation::contract::{
     COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, DISPATCH_FILE, NUSHELL_SUBMISSION_FILE,
 };
 pub(in crate::shell) fn wrapper() -> String {

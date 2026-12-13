@@ -1,4 +1,4 @@
-use crate::contract::{
+use crate::foundation::contract::{
     TERMINAL_MARKER_CODE, TERMINAL_MARKER_END, TERMINAL_MARKER_NAME, TERMINAL_MARKER_START,
 };
 use anyhow::{Context as _, Result, bail};

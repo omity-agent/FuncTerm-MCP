@@ -1,5 +1,6 @@
+pub(crate) mod command_state;
+mod console;
 pub(crate) mod mcp;
-pub(crate) mod privileges;
 pub(crate) mod runtime;
 pub(crate) mod shim;
 pub(crate) fn init_diagnostics(filter: &str) -> anyhow::Result<()> {

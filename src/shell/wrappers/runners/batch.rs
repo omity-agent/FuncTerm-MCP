@@ -1,5 +1,5 @@
 use super::super::{VariableNamespace, variables};
-use crate::contract::{
+use crate::foundation::contract::{
     CLAIM_RECEIPT_FILE, COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, COMMAND_SCRIPT_FILE,
     HELPER_EXECUTABLE_ENV, STDERR_FILE, STDOUT_FILE,
 };

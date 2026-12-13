@@ -1,4 +1,4 @@
-use super::Tab;
+use super::{Tab, TabOperation};
 use crate::runtime::protocol::{RequestRejected, ViewResult};
 use alloc::sync::Arc;
 use anyhow::Result;
@@ -23,9 +23,11 @@ impl Tab {
                 exited = terminal.wait_for_exit() => { exited?; }
             }
         }
-        self.with_operation(|tab| tab.tab_view()).await
+        self.with_operation(super::TabOperation::tab_view).await
     }
-    pub(in crate::engine::runtime::session::manager) fn tab_view(&self) -> Result<ViewResult> {
+}
+impl TabOperation {
+    pub(in crate::engine::runtime::session::manager) fn tab_view(&mut self) -> Result<ViewResult> {
         if let Some(session) = self.active_session()? {
             session.refresh_route()?;
             return Ok(self.remember(&session)?.into_view(true));

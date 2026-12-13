@@ -1,5 +1,5 @@
 use super::{client, daemon_spawn, lock};
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::protocol::Request;
 use anyhow::{Context as _, Result, bail};
 #[derive(Clone, Copy)]
@@ -21,7 +21,6 @@ pub(crate) async fn restart(settings: &Settings) -> Result<()> {
 async fn serialized(settings: &Settings, operation: Operation) -> Result<bool> {
     let configuration = settings.clone();
     tokio::task::spawn_blocking(move || {
-        // Windows named mutexes are acquired and released on the same worker thread.
         let _lifecycle_lock = lock::acquire_startup(&configuration)?;
         tokio::runtime::Handle::current().block_on(async {
             match operation {

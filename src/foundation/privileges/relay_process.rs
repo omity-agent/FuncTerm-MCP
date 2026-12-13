@@ -1,7 +1,7 @@
 use super::PtyProcess;
 use super::access_token::normal_parent;
 use super::tree_guard::{self, HostedChild, SHELL_JOB_ENV};
-use crate::shell::ShellStartup;
+use crate::foundation::environment::ShellStartup;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use portable_pty::PtySize;
@@ -24,7 +24,11 @@ pub(crate) fn spawn(
             "--cols",
             &size.cols.to_string(),
             "--starting-directory",
-            crate::text::path_text(starting_directory, "shell starting directory")?.as_str(),
+            crate::foundation::filesystem::path_text(
+                starting_directory,
+                "shell starting directory",
+            )?
+            .as_str(),
             "--",
             executable,
         ])

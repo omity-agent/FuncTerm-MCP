@@ -5,7 +5,7 @@ use super::{
     arguments::{ManualWriteInput, NewTabOptions, RunInput, ViewQuery},
     output::{self, EntryOutput},
 };
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use crate::runtime::protocol::{EnvironmentSnapshot, Payload, Request};
 use anyhow::Result;
 use core::time::Duration;
@@ -22,7 +22,7 @@ impl Operation for NewTabOptions {
     const LIST_PARAMETER: &'static str = "tabs";
     fn request(self, settings: &Settings, _wait_timeout: Duration) -> Result<Request> {
         let starting_directory =
-            crate::runtime::working_dir::resolve(self.starting_directory_path())?;
+            crate::foundation::filesystem::resolve(self.starting_directory_path())?;
         Ok(Request::NewTab {
             starting_directory,
             starting_shell: self.starting_shell,

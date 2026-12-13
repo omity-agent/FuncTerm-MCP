@@ -8,7 +8,7 @@ pub(super) fn startup(context: StartupContext<'_>) -> Result<DriverStartup> {
     Ok(DriverStartup {
         args: vec![
             "-u".to_owned(),
-            crate::text::path_text(&script, "Python REPL bootstrap path")?,
+            crate::foundation::filesystem::path_text(&script, "Python REPL bootstrap path")?,
         ],
         env: Vec::new(),
     })

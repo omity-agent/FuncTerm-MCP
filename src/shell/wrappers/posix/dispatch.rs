@@ -1,6 +1,6 @@
 use super::super::variables;
 use super::PosixDialect;
-use crate::contract::{
+use crate::foundation::contract::{
     CLAIM_RECEIPT_FILE, COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV,
     SESSION_COMMANDS_DIRECTORY, STDERR_FILE, STDOUT_FILE,
 };

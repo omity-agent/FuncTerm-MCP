@@ -14,13 +14,13 @@ use windows::Win32::{
 };
 use windows_spawn::Job;
 pub(super) const SHELL_JOB_ENV: &str = "FUNCTERM_PTY_SHELL_JOB";
-pub(in crate::engine) fn create_job() -> Result<Job> {
+pub(crate) fn create_job() -> Result<Job> {
     let job = Job::create().context("failed to create shell containment Job")?;
     job.set_kill_on_close(true)
         .context("failed to enable shell Job cleanup")?;
     Ok(job)
 }
-pub(in crate::engine) fn attach(job: &Job, child: &dyn Child) -> Result<()> {
+pub(crate) fn attach(job: &Job, child: &dyn Child) -> Result<()> {
     let process = child
         .as_raw_handle()
         .context("shell child has no Windows process handle")?;

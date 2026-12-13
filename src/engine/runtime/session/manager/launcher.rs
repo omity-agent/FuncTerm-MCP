@@ -3,9 +3,9 @@ mod spawn_builder;
 mod startup;
 use super::process;
 use super::shell_session::ShellSession;
-use crate::contract::RELEASED_FILE;
-use crate::engine::privileges::ShellIdentity;
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
+use crate::foundation::contract::RELEASED_FILE;
+use crate::foundation::privileges::ShellIdentity;
 use crate::runtime::protocol::EnvironmentSnapshot;
 use crate::runtime::session::observation::PathWatch;
 use crate::runtime::session::terminal::{Terminal, start_reader};
@@ -22,6 +22,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 pub(super) struct ShellLauncher {
     settings: Settings,
+    stopping: tokio_util::sync::CancellationToken,
     generation_root: std::path::PathBuf,
     shim_dir: std::path::PathBuf,
     shim_ready: (OnceLock<()>, OnceLock<()>),
@@ -37,17 +38,22 @@ impl ShellLauncher {
         let shim_dir = temp::shim_directory(&generation_root);
         Ok(Self {
             settings,
+            stopping: tokio_util::sync::CancellationToken::new(),
             generation_root,
             shim_dir,
             shim_ready: (OnceLock::new(), OnceLock::new()),
             runtime_root: root,
         })
     }
+    pub(super) fn cancel_startup(&self) {
+        self.stopping.cancel();
+    }
     pub(super) fn cleanup(&self) -> Result<()> {
         temp::clear_service_runtime(&self.runtime_root, &self.settings.daemon_service_name)
     }
     pub(super) fn launch(
         &self,
+        permit: tokio::sync::OwnedSemaphorePermit,
         tab_id: &str,
         starting_directory: &Path,
         starting_shell: ShellChoice,
@@ -102,8 +108,10 @@ impl ShellLauncher {
             starting_directory,
             &identity,
         )?;
-        let executable =
-            crate::text::path_text(&managed_environment.executable, "executable path")?;
+        let executable = crate::foundation::filesystem::path_text(
+            &managed_environment.executable,
+            "executable path",
+        )?;
         let mut variables = managed_environment.variables;
         variables.push((shims::TAB_ID_ENV.into(), tab_id.into()));
         let startup = frame.startup(
@@ -170,7 +178,8 @@ impl ShellLauncher {
             .directory(Some(directory))
             .build();
         let _startup_master = spawned.master;
-        startup::wait(&mut session, &ready_file, startup_timeout)
+        drop(permit);
+        startup::wait(&mut session, &ready_file, startup_timeout,&self.stopping)
             .with_context(|| {
                 format!(
                     "failed to initialize {} at {executable}",

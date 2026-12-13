@@ -1,34 +1,35 @@
 mod buffering;
 mod history;
 use self::{buffering::SeparatedOutput, history::CommandInputHistory};
-use crate::contract::CommandReport;
+use crate::foundation::contract::CommandReport;
 use crate::runtime::protocol::{
     CommandOutput, CommandSnapshot, EndReason, OutputTokenizer, OutputTokens, RequestRejected,
 };
 use crate::runtime::session::keyboard::InputDelivery;
-use crate::runtime::session::observation::{PathEvents, wait_until};
+use crate::runtime::session::observation::wait_until;
 use crate::runtime::session::records::{CommandRecord, command_snapshot};
 use crate::runtime::session::terminal::CommandCapture;
 use crate::shell::frame::ShellFrame;
 use alloc::sync::Arc;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use core::time::Duration;
 use event_listener::Event;
-use parking_lot::Mutex;
+use std::sync::OnceLock;
 use std::time::Instant;
+use tokio::sync::Mutex;
 pub(in crate::engine::runtime::session::manager) struct ManagedCommand {
     id: String,
     pub(super) frame: ShellFrame,
-    pub(super) record: CommandRecord,
+    pub(super) record: Arc<CommandRecord>,
     started_at: Instant,
     start_timeout: Duration,
     pub(super) state: Mutex<ManagedCommandState>,
+    pub(super) outcome: OnceLock<Result<SettledCommand, String>>,
     pub(super) capture: Arc<CommandCapture>,
     pub(super) tokenizer: Arc<OutputTokenizer>,
     pub(super) settled: Event,
 }
 pub(super) struct ManagedCommandState {
-    pub(super) outcome: Option<Result<SettledCommand, String>>,
     pub(super) input: CommandInputHistory,
     separated: Option<SeparatedOutput>,
     terminal_tokens: OutputTokens,
@@ -36,13 +37,6 @@ pub(super) struct ManagedCommandState {
 pub(super) struct SettledCommand {
     pub(super) reason: EndReason,
     pub(super) view: CommandSnapshot,
-}
-impl ManagedCommandState {
-    pub(super) fn finish(&mut self, outcome: Result<SettledCommand, String>) {
-        self.outcome = Some(outcome);
-        self.separated = None;
-        self.terminal_tokens = OutputTokens::default();
-    }
 }
 impl ManagedCommand {
     pub(super) fn new(
@@ -57,11 +51,11 @@ impl ManagedCommand {
         Self {
             id,
             frame,
-            record,
+            record: Arc::new(record),
             started_at: Instant::now(),
             start_timeout,
+            outcome: OnceLock::new(),
             state: Mutex::new(ManagedCommandState {
-                outcome: None,
                 input: CommandInputHistory::default(),
                 separated: None,
                 terminal_tokens: OutputTokens::default(),
@@ -74,15 +68,15 @@ impl ManagedCommand {
     pub(in crate::engine::runtime::session::manager) fn id(&self) -> &str {
         &self.id
     }
-    pub(super) const fn record(&self) -> &CommandRecord {
+    pub(super) fn record(&self) -> &CommandRecord {
         &self.record
     }
     pub(in crate::engine::runtime::session::manager) fn deliver_input(
         &self,
         write: impl FnOnce() -> Result<InputDelivery>,
     ) -> Result<()> {
-        let mut state = self.state.lock();
-        if state.outcome.is_some()
+        let mut state = self.state.blocking_lock();
+        if self.is_settled()
             || !self.capture.active()
             || CommandReport::exists(&self.record.directory)?
         {
@@ -104,7 +98,7 @@ impl ManagedCommand {
         Ok(())
     }
     pub(super) fn is_settled(&self) -> bool {
-        self.state.lock().outcome.is_some()
+        self.outcome.get().is_some()
     }
     pub(in crate::engine::runtime::session::manager) fn capture_finished(&self) -> Result<bool> {
         self.capture.finished()
@@ -121,24 +115,11 @@ impl ManagedCommand {
         let mut revision = 0;
         while let Some((next, cwd)) = self.capture.wait_prompt(revision).await? {
             revision = next;
-            if self.state.lock().input.interrupted() {
+            if self.state.lock().await.input.interrupted() {
                 return Ok(Some(cwd));
             }
         }
         Ok(None)
-    }
-    pub(super) async fn wait_released(&self, events: &PathEvents) -> Result<()> {
-        events
-            .wait(Duration::MAX, || {
-                self.record.released.try_exists().with_context(|| {
-                    format!(
-                        "failed to inspect command release {}",
-                        self.record.released.display()
-                    )
-                })
-            })
-            .await?;
-        Ok(())
     }
     pub(super) fn time_consumption(&self) -> Duration {
         self.started_at.elapsed()

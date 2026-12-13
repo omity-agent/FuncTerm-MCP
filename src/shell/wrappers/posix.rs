@@ -1,7 +1,7 @@
 mod dialect;
 mod dispatch;
 mod runner;
-use crate::contract::{CLAIM_RECEIPT_FILE, HELPER_EXECUTABLE_ENV};
+use crate::foundation::contract::{CLAIM_RECEIPT_FILE, HELPER_EXECUTABLE_ENV};
 use crate::shell::shims::{FRAME_STATE_ENV, SESSION_ROOT_ENV, SHIM_DIR_ENV};
 pub(super) use dialect::PosixDialect;
 pub(in crate::shell) use dispatch::script as posix_dispatch_script;

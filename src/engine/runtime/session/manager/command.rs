@@ -43,7 +43,7 @@ impl Manager {
         }
         let tokenizer = Arc::clone(&self.tokenizer);
         self.blocking
-            .run(move || tokenizer.start_at(view, start_token))
+            .run(move |_permit| tokenizer.start_at(view, start_token))
             .await
     }
 }

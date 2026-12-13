@@ -1,4 +1,4 @@
-use crate::engine::privileges::tree_guard;
+use crate::foundation::privileges::tree_guard;
 use anyhow::{Context as _, Result};
 use portable_pty::{Child, ChildKiller};
 use windows_spawn::Job;

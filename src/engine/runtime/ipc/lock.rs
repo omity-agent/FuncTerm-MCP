@@ -1,4 +1,4 @@
-use crate::runtime::config::Settings;
+use crate::foundation::config::Settings;
 use anyhow::{Context as _, Result};
 use named_lock::{NamedLock, NamedLockGuard};
 #[derive(Debug, thiserror :: Error)]

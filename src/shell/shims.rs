@@ -1,8 +1,8 @@
 use super::ShellChoice;
-use crate::contract::{EXECUTABLE_NAME, HELPER_EXECUTABLE_ENV};
-use crate::engine::privileges::ShellIdentity;
-use crate::runtime::config::{DAEMON_SERVICE_NAME_ENV, Settings};
-use crate::runtime::protocol::{EnvironmentSnapshot, environment_name_equals};
+use crate::foundation::config::{DAEMON_SERVICE_NAME_ENV, Settings};
+use crate::foundation::contract::{EXECUTABLE_NAME, HELPER_EXECUTABLE_ENV};
+use crate::foundation::environment::{EnvironmentSnapshot, environment_name_equals};
+use crate::foundation::privileges::ShellIdentity;
 use anyhow::{Context as _, Result};
 use fs_err as fs;
 use std::ffi::{OsStr, OsString};
@@ -40,7 +40,7 @@ pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 17] = [
     "FUNCTERM_REAL_BUN",
     "FUNCTERM_REAL_PYTHON",
 ];
-pub(crate) use crate::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
+pub(crate) use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
 pub(crate) fn environment(
     settings: &Settings,
     session_root: &Path,
@@ -99,7 +99,7 @@ pub(crate) fn ensure_directory(shim_dir: &Path) -> Result<()> {
     let current_exe = std::env::current_exe().context("failed to resolve current executable")?;
     let entrypoint = shim_dir.join(EXECUTABLE_NAME);
     #[cfg(windows)]
-    crate::publication::copy_once(&current_exe, &entrypoint)?;
+    crate::foundation::filesystem::copy_once(&current_exe, &entrypoint)?;
     #[cfg(unix)]
     create_executable_alias(&current_exe, &entrypoint, EXECUTABLE_NAME)?;
     for &shell in ShellChoice::all() {
