@@ -1,5 +1,5 @@
 use super::{schema, script};
-use crate::engine::privileges::PrivilegeMode;
+use crate::engine::privileges::FixPrivilege;
 use crate::mcp::{
     McpServer,
     arguments::{
@@ -21,12 +21,12 @@ use rmcp::{
 };
 pub(in crate::engine::mcp) fn router(
     settings: &McpSettings,
-    privilege_mode: Option<PrivilegeMode>,
+    fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
 ) -> Result<ToolRouter<McpServer>> {
     let mut router = McpServer::tool_router();
     for (internal, public, selected) in [
-        ("fixed_new_tab", "new_tab", privilege_mode.is_some()),
+        ("fixed_new_tab", "new_tab", fix_privilege.is_some()),
         (
             "fixed_run",
             "run",
@@ -46,7 +46,7 @@ pub(in crate::engine::mcp) fn router(
     schema::apply(
         &mut router,
         settings,
-        privilege_mode.is_some(),
+        fix_privilege.is_some(),
         output_mode.is_some(),
     )?;
     Ok(router)
@@ -66,7 +66,7 @@ impl McpServer {
         Parameters(request): Parameters<NewTabRequest<FixedNewTabOptions>>,
     ) -> Result<CallToolResult, ErrorData> {
         let mode = self
-            .privilege_mode
+            .fix_privilege
             .ok_or_else(|| internal_error("MCP privilege mode is not fixed"))?;
         let entries = request
             .tabs

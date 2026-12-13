@@ -5,7 +5,7 @@ mod invocation;
 mod operations;
 mod output;
 mod streamable;
-use crate::engine::privileges::PrivilegeMode;
+use crate::engine::privileges::FixPrivilege;
 use crate::runtime::config::Settings;
 use crate::runtime::protocol::OutputMode;
 use crate::runtime::protocol::time_consumption;
@@ -28,7 +28,7 @@ pub(crate) use streamable::HttpServer;
 struct McpServer {
     settings: Settings,
     backend: Backend,
-    privilege_mode: Option<PrivilegeMode>,
+    fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
     tool_router: ToolRouter<Self>,
 }
@@ -78,15 +78,15 @@ impl ServerHandler for McpServer {
 impl McpServer {
     fn new(
         settings: Settings,
-        privilege_mode: Option<PrivilegeMode>,
+        fix_privilege: Option<FixPrivilege>,
         output_mode: Option<OutputMode>,
         backend: Backend,
     ) -> Result<Self> {
-        let tool_router = operations::router(&settings.mcp, privilege_mode, output_mode)?;
+        let tool_router = operations::router(&settings.mcp, fix_privilege, output_mode)?;
         Ok(Self {
             settings,
             backend,
-            privilege_mode,
+            fix_privilege,
             output_mode,
             tool_router,
         })
@@ -94,11 +94,11 @@ impl McpServer {
 }
 pub(crate) async fn run(
     settings: Settings,
-    privilege_mode: Option<PrivilegeMode>,
+    fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
 ) -> Result<()> {
     super::init_diagnostics(&settings.diagnostics_filter)?;
-    McpServer::new(settings, privilege_mode, output_mode, Backend::Ipc)?
+    McpServer::new(settings, fix_privilege, output_mode, Backend::Ipc)?
         .serve(rmcp::transport::stdio())
         .await?
         .waiting()

@@ -123,7 +123,7 @@ allowed_origins = []
 max_request_body_bytes = 67108864
 
 # 可选固定策略，取消注释后隐藏对应工具参数；默认由每次工具调用指定。
-# privilege_mode = "normal" # normal 或 elevated
+# fix_privilege = "normal" # normal 或 elevated
 # output_mode = "terminal" # terminal 或 separated
 
 # MCP 工具及其参数的描述；描述设为空字符串时不向 MCP 客户端提供该描述。

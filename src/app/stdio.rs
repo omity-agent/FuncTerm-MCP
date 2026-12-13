@@ -1,5 +1,5 @@
 use super::interface::RunModeOptions;
-use crate::engine::{mcp::WaitTimeoutMultiplier, privileges::PrivilegeMode};
+use crate::engine::{mcp::WaitTimeoutMultiplier, privileges::FixPrivilege};
 use crate::runtime::{config, protocol::OutputMode};
 use anyhow::Result;
 #[derive(Default, clap::Args)]
@@ -16,7 +16,7 @@ pub(super) struct Options {
         value_enum,
         help = "Fix New Tab permissions and hide its elevated input"
     )]
-    privilege_mode: Option<PrivilegeMode>,
+    fix_privilege: Option<FixPrivilege>,
     #[arg(
         long,
         value_enum,
@@ -57,6 +57,6 @@ impl Options {
             timing.multiplier = multiplier;
         }
         timing.validate()?;
-        crate::mcp::run(settings, self.privilege_mode, self.output_mode).await
+        crate::mcp::run(settings, self.fix_privilege, self.output_mode).await
     }
 }

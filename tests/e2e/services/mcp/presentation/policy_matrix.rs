@@ -9,7 +9,7 @@ fn schema_and_rejections_cover_every_privilege_and_output_policy_combination() {
     for privilege in [None, Some("normal"), Some("elevated")] {
         for output in [None, Some("separated"), Some("terminal")] {
             let mut arguments = vec!["--no-profile"];
-            for (option, value) in [("--privilege-mode", privilege), ("--output-mode", output)] {
+            for (option, value) in [("--fix-privilege", privilege), ("--output-mode", output)] {
                 if let Some(mode) = value {
                     arguments.extend([option, mode]);
                 }

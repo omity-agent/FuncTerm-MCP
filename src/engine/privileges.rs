@@ -34,11 +34,11 @@ pub(crate) use unix_account::ShellIdentity;
 pub(crate) use workspace_acl::inherit_publication_acl;
 #[derive(Clone, Copy, Debug, ValueEnum, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum PrivilegeMode {
+pub(crate) enum FixPrivilege {
     Normal,
     Elevated,
 }
-impl PrivilegeMode {
+impl FixPrivilege {
     pub(crate) const fn elevated(self) -> bool {
         matches!(self, Self::Elevated)
     }

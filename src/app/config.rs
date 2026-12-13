@@ -1,4 +1,4 @@
-use crate::engine::{mcp::WaitTimeoutSettings, privileges::PrivilegeMode};
+use crate::engine::{mcp::WaitTimeoutSettings, privileges::FixPrivilege};
 use crate::runtime::{daemon::resource_alerts::ResourceAlertSettings, protocol::OutputMode};
 use alloc::collections::BTreeMap;
 use anyhow::{Context as _, Result, ensure};
@@ -96,7 +96,7 @@ pub(crate) struct HttpSettings {
     pub(crate) allowed_hosts: Vec<String>,
     pub(crate) allowed_origins: Vec<String>,
     pub(crate) max_request_body_bytes: usize,
-    pub(crate) privilege_mode: Option<PrivilegeMode>,
+    pub(crate) fix_privilege: Option<FixPrivilege>,
     pub(crate) output_mode: Option<OutputMode>,
 }
 impl HttpSettings {

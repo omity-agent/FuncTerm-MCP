@@ -37,11 +37,11 @@ impl HttpServer {
         sessions.session_config.sse_retry = None;
         sessions.session_config.init_timeout = Some(settings.ipc.setup_timeout()?);
         let path = http.path.clone();
-        let privilege_mode = http.privilege_mode;
+        let fix_privilege = http.fix_privilege;
         let output_mode = http.output_mode;
         let handler = McpServer::new(
             settings,
-            privilege_mode,
+            fix_privilege,
             output_mode,
             Backend::Direct(dispatcher),
         )?;
