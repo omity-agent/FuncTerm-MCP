@@ -28,6 +28,7 @@ const exchange = async request => {
 let receipt;
 const dispatch = async () => {
     receipt = await exchange({ action: "Claim" });
+    if (process.platform === "win32") process.title = receipt.title;
     writeSync(1, receipt.start);
     child.send(receipt);
 };

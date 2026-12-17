@@ -74,6 +74,7 @@ public sealed class FuncTermSubmission {{
         }}
         nativeVariable.Attributes.Add(nativeWrite);
         nativeWrite.Written = false;
+        if (OperatingSystem.IsWindows()) Console.Title = receipt.GetProperty("title").GetString();
         Console.Write(receipt.GetProperty("start").GetString());
         timer.Restart();
         CurrentPipeline().StateChanged += ReleaseInput;

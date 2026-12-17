@@ -19,7 +19,14 @@ pub(super) fn create_record(
     marker: &str,
 ) -> Result<CommandRecord> {
     let command_dir = command_root.join(&command_id);
-    fs::create_dir(&command_dir)?;
+    match fs::create_dir(&command_dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(command_root)?;
+            tracing::debug!("recreated missing command root for live tab");
+            fs::create_dir(&command_dir)?;
+        }
+        result => result?,
+    }
     Ok(CommandRecord {
         stdout: command_dir.join(STDOUT_FILE),
         stderr: command_dir.join(STDERR_FILE),

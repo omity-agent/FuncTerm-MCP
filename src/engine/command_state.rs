@@ -56,6 +56,14 @@ pub(crate) fn claim_command() -> Result<String> {
     let receipt = exchange(&Request::Claim)?
         .receipt
         .context("expected command receipt")?;
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Console::SetConsoleTitleW;
+        use windows::core::PCWSTR;
+        let title = widestring::U16CString::from_str(&receipt.title)?;
+        unsafe { SetConsoleTitleW(PCWSTR(title.as_ptr())) }
+            .context("failed to restore console title")?;
+    }
     if !matches!(shell, ShellChoice::Bash | ShellChoice::Zsh) {
         emit(false, &receipt.start)?;
     }

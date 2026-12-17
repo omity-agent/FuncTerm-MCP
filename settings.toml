@@ -122,7 +122,7 @@ max_request_body_bytes = 67108864
 description = "打开新的终端标签页。返回 tab_id。"
 
 [mcp.tools.new_tab.parameters]
-tabs = "Tab 是有状态的持久会话。提示：可通过命令改变 CWD（如 `cd` 命令）"
+tabs = "Tab 是有状态的持久会话。\n提示：可通过命令改变 CWD（如 `cd` 命令）"
 
 [mcp.tools.new_tab.items]
 starting_directory = "初始位置"
@@ -142,16 +142,16 @@ text = "要写入的 UTF-8 文本"
 bytes = "要写入的原始字节"
 
 [mcp.tools.run]
-description = "执行命令。工具会在等待时长结束或命令结束时输出。"
+description = "向一个或多个不同的 Tab 发送命令。\n每个 Tab 在同一时刻仅能有一份命令正在运行，Tab 繁忙时收到的命令会被丢弃。工具会在等待时长结束或命令完成时返回输出内容。等待时长结束后命令不会被中止，可使用 view 查看后续。\n提示：可通过 Terminal Graphics Protocol 查看图片"
 
 [mcp.tools.run.parameters]
-commands = "向一个或多个不同的 Tab 发送命令。提示：可通过终端图像协议查看图片"
-wait_timeout = "等待时长，单位为秒。命令不会在时间结束后终止，仍可通过 view 查看后续。"
+commands = ""
+wait_timeout = "单位为秒"
 
 [mcp.tools.run.items]
-tab_id = "每个 Tab 在同一时刻仅能有一份命令正在运行，Tab 繁忙时收到的命令会被丢弃。"
+tab_id = ""
 command = "Single-line or multi-line commands"
-separate_output = "是否分别捕获 stdout 和 stderr。false 时保留终端句柄。"
+separate_output = "是否分别捕获 stdout 和 stderr。关闭时能够保留终端句柄，开启后 view 工具的 start_token 参数不可用。"
 
 [mcp.tools.run.single_parameter]
 script = "每个命令块以一行元数据标头开始，其后直到下一个标头为止的行都是命令正文（支持多行）。元数据标头形如 `*** tab_id: <id>; wait_timeout: <seconds>;`"
@@ -165,7 +165,7 @@ wait_timeout = "等待时长，单位为秒。"
 
 [mcp.tools.view.items]
 id = "如果输入命令 ID，将返回该命令目前的状态；如果输入标签页 ID，将返回终端屏幕范围内显示的内容。一般输入命令 ID。"
-start_token = "输出起始 Token 的索引。用于跳过输出中已经读过的部分；默认值为 1；不适用于 Separate Output。"
+start_token = "输出起始 Token 的索引。默认值为 1，用于跳过输出中已经读过的部分。"
 
 [cli]
 description = "Manage persistent terminal tabs or serve MCP over stdio."

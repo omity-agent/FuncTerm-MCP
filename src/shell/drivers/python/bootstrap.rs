@@ -41,7 +41,9 @@ os_@VAR_SUFFIX@.environ["FUNCTERM_CURRENT_SHELL"] = "python"
 if os_@VAR_SUFFIX@.name == "nt":
     import ctypes as ctypes_@VAR_SUFFIX@
     import msvcrt as msvcrt_@VAR_SUFFIX@
-    set_std_handle_@VAR_SUFFIX@ = ctypes_@VAR_SUFFIX@.WinDLL("kernel32", use_last_error=True).SetStdHandle
+    kernel_@VAR_SUFFIX@ = ctypes_@VAR_SUFFIX@.WinDLL("kernel32", use_last_error=True)
+    kernel_@VAR_SUFFIX@.SetConsoleTitleW.argtypes = [ctypes_@VAR_SUFFIX@.c_wchar_p]
+    set_std_handle_@VAR_SUFFIX@ = kernel_@VAR_SUFFIX@.SetStdHandle
     set_std_handle_@VAR_SUFFIX@.argtypes = [ctypes_@VAR_SUFFIX@.c_uint32, ctypes_@VAR_SUFFIX@.c_void_p]
     set_std_handle_@VAR_SUFFIX@.restype = ctypes_@VAR_SUFFIX@.c_int
 def sync_handles_@VAR_SUFFIX@():
@@ -99,6 +101,8 @@ def dispatch_@VAR_SUFFIX@(receipt_@VAR_SUFFIX@):
     try:
         prepend_shim_@VAR_SUFFIX@()
         os_@VAR_SUFFIX@.chdir(working_directory_@VAR_SUFFIX@)
+        if os_@VAR_SUFFIX@.name == "nt" and not kernel_@VAR_SUFFIX@.SetConsoleTitleW(receipt_@VAR_SUFFIX@["title"]):
+            raise ctypes_@VAR_SUFFIX@.WinError(ctypes_@VAR_SUFFIX@.get_last_error())
         emit_@VAR_SUFFIX@(receipt_@VAR_SUFFIX@["start"])
         with contextlib_@VAR_SUFFIX@.ExitStack() as output_context_@VAR_SUFFIX@:
             if receipt_@VAR_SUFFIX@["separate_output"]:

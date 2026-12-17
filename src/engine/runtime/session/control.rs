@@ -4,7 +4,7 @@ use nesting::{Activation, Parent};
 mod server;
 use super::records::CommandRecord;
 use crate::engine::command_state::{Receipt, Reply, Request};
-use crate::foundation::contract::{CommandReport, window_title_sequence};
+use crate::foundation::contract::{self, CommandReport};
 use crate::shell::frame::{ShellFrame, ShellRoute};
 use alloc::sync::Arc;
 use anyhow::{Result, ensure};
@@ -64,6 +64,8 @@ impl Hub {
             state.ready && state.route.frame == frame && state.active.is_none(),
             "shell is not ready for submission"
         );
+        #[cfg(windows)]
+        contract::validate_window_title(title)?;
         let pending = Receipt {
             command_id: record.id.clone(),
             directory: crate::foundation::filesystem::path_text(
@@ -76,7 +78,16 @@ impl Hub {
             )?,
             separate_output,
             source,
-            start: format!("{}{}", window_title_sequence(title)?, record.fence("start")),
+            #[cfg(windows)]
+            title: title.to_owned(),
+            #[cfg(windows)]
+            start: record.fence("start"),
+            #[cfg(unix)]
+            start: format!(
+                "{}{}",
+                contract::window_title_sequence(title)?,
+                record.fence("start")
+            ),
         };
         state.active = Some(Submission {
             record,

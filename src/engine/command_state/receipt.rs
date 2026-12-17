@@ -8,6 +8,8 @@ pub(crate) struct Receipt {
     pub(crate) working_directory: String,
     pub(crate) separate_output: bool,
     pub(crate) source: String,
+    #[cfg(windows)]
+    pub(crate) title: String,
     pub(crate) start: String,
 }
 impl Receipt {

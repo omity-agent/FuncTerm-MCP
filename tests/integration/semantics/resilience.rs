@@ -30,6 +30,26 @@ fn assert_environment_change(change: &str) {
         }
     }
 }
+#[cfg(windows)]
+#[test]
+fn native_process_preserves_initial_console_title() {
+    let _guard = locked_with_env(&[]);
+    let tab = create_tab(&temp_dir("initial-console"), "powershell").tab_id;
+    let initial = String::from_utf8(run_cli(&["view", &tab]).stdout).unwrap();
+    let expected = tagged_content(&initial, "TITLE").unwrap();
+    for separated in [false, true] {
+        let output = run_with_output(
+            &tab,
+            r#""<$([Console]::Title)>"; cmd /c exit 0"#,
+            separated,
+            5.0,
+        );
+        let result = wait_for_completion(&output);
+        assert_eq!(result.stdout.trim(), format!("<{}>", expected.trim()));
+        let current = String::from_utf8(run_cli(&["view", &tab]).stdout).unwrap();
+        assert_eq!(tagged_content(&current, "TITLE"), Some(expected));
+    }
+}
 #[test]
 fn window_title_persists_across_commands_and_tab_queries() {
     let _guard = locked_with_env(&[]);
@@ -129,4 +149,21 @@ fn keyboard_roundtrip_preserves_supplementary_unicode() {
         assert_eq!(screen.matches('🙂').count(), echoes, "{shell}: {screen}");
         assert!(!screen.contains('\u{fffd}'), "{shell}: {screen}");
     }
+}
+#[test]
+fn idle_tab_survives_removal_of_empty_command_root() {
+    let _guard = locked_with_env(&[]);
+    let tab = create_tab(&temp_dir("idle-tab"), crate::support::SHELL).tab_id;
+    let assign = if cfg!(windows) {
+        "$value = 42"
+    } else {
+        "value=42"
+    };
+    let first = run_with_output(&tab, assign, false, 5.0);
+    assert_eq!(wait_for_completion(&first).exit_code, Some(0_i32));
+    let record = crate::support::command_directory(&tab, &crate::support::parse_command_id(&first));
+    crate::support::wait_for_removal(&record);
+    fs_err::remove_dir(record.parent().unwrap()).unwrap();
+    let result = wait_for_completion(&run_with_output(&tab, "echo $value", false, 5.0));
+    assert_eq!(result.stdout.trim(), "42");
 }
