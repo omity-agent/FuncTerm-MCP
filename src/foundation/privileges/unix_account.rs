@@ -54,9 +54,13 @@ fn account_by_uid(uid: Uid) -> Result<User> {
     User::from_uid(uid)?.with_context(|| format!("Unix user {} does not exist", uid.as_raw()))
 }
 fn normal_account(settings: &Settings) -> Result<User> {
-    if !settings.unix_normal_user.is_empty() {
-        return User::from_name(&settings.unix_normal_user)?
-            .with_context(|| format!("Unix user {} does not exist", settings.unix_normal_user));
+    if !settings.daemon.unix_normal_user.is_empty() {
+        return User::from_name(&settings.daemon.unix_normal_user)?.with_context(|| {
+            format!(
+                "Unix user {} does not exist",
+                settings.daemon.unix_normal_user
+            )
+        });
     }
     let real_uid = Uid::current();
     if !real_uid.is_root() {

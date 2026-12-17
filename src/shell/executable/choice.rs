@@ -86,14 +86,15 @@ impl ShellChoice {
         }
     }
     pub(crate) fn executable_candidates(self, settings: &Settings) -> &[String] {
+        let executables = &settings.shell.executables;
         match self {
-            Self::PowerShell => &settings.powershell,
-            Self::Bash => &settings.bash,
-            Self::NuShell => &settings.nushell,
-            Self::Zsh => &settings.zsh,
-            Self::Cmd => &settings.cmd,
-            Self::Bun => &settings.bun,
-            Self::Python => &settings.python,
+            Self::PowerShell => &executables.powershell,
+            Self::Bash => &executables.bash,
+            Self::NuShell => &executables.nushell,
+            Self::Zsh => &executables.zsh,
+            Self::Cmd => &executables.cmd,
+            Self::Bun => &executables.bun,
+            Self::Python => &executables.python,
         }
     }
 }

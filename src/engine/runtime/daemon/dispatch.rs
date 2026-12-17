@@ -10,7 +10,7 @@ pub(crate) struct Dispatcher {
 }
 impl Dispatcher {
     pub(super) fn new(settings: Settings) -> Result<Self> {
-        let resource_settings = settings.resource_alerts;
+        let resource_settings = settings.daemon.resource_alerts;
         let manager = Arc::new(Manager::new(settings)?);
         Ok(Self {
             manager,

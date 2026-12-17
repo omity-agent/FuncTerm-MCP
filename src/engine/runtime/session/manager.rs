@@ -28,10 +28,10 @@ impl Manager {
         self.tabs.close(tab_id).await
     }
     pub(crate) fn new(settings: Settings) -> Result<Self> {
-        let blocking = BlockingExecutor::new(settings.ipc.blocking_concurrency);
-        let tokenizer = Arc::new(OutputTokenizer::new(&settings.output_token_encoding)?);
-        let shutdown_timeout = settings.ipc.shutdown_timeout()?;
-        let launch_slots = Arc::new(Semaphore::new(settings.ipc.blocking_concurrency));
+        let blocking = BlockingExecutor::new(settings.daemon.blocking_concurrency);
+        let tokenizer = Arc::new(OutputTokenizer::new(&settings.output.token_encoding)?);
+        let shutdown_timeout = settings.daemon.shutdown_timeout()?;
+        let launch_slots = Arc::new(Semaphore::new(settings.daemon.blocking_concurrency));
         Ok(Self {
             launcher: launcher::ShellLauncher::new(settings)?,
             tabs: Arc::new(tab::TabDirectory::new(blocking.clone())?),

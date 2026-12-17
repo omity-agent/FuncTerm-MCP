@@ -8,7 +8,6 @@ mod streamable;
 use crate::foundation::config::FixPrivilege;
 use crate::foundation::config::OutputMode;
 use crate::foundation::config::Settings;
-use crate::foundation::config::WaitTimeoutSettings;
 use crate::runtime::protocol::time_consumption;
 use anyhow::Result;
 use invocation::Backend;
@@ -57,7 +56,7 @@ impl ServerHandler for McpServer {
         context: RequestContext<rmcp::RoleServer>,
     ) -> Result<CallToolResponse, rmcp::ErrorData> {
         let (response, processing) =
-            time_consumption::capture(self.settings.benchmark.processing_timing, async {
+            time_consumption::capture(self.settings.diagnostics.processing_timing, async {
                 let june_revision =
                     context.protocol_version() == Some(ProtocolVersion::V_2025_06_18);
                 let call = ToolCallContext::new(self, request, context);
@@ -97,7 +96,7 @@ pub(crate) async fn run(
     fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
 ) -> Result<()> {
-    super::init_diagnostics(&settings.diagnostics_filter)?;
+    super::init_diagnostics(&settings.diagnostics.filter)?;
     McpServer::new(settings, fix_privilege, output_mode, Backend::Ipc)?
         .serve(rmcp::transport::stdio())
         .await?

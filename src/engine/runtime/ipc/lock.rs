@@ -30,7 +30,7 @@ pub(crate) fn acquire_instance(settings: &Settings) -> Result<DaemonLock> {
             _guard: guard,
         }),
         Err(named_lock::Error::WouldBlock) => {
-            Err(DaemonAlreadyRunning::new(&settings.daemon_service_name).into())
+            Err(DaemonAlreadyRunning::new(&settings.daemon.service_name).into())
         }
         Err(error) => Err(error).context("failed to acquire daemon instance lock"),
     }
@@ -60,7 +60,7 @@ pub(super) fn wait_for_exit(settings: &Settings) -> Result<()> {
     Ok(())
 }
 fn create_lock(settings: &Settings, kind: &str) -> Result<NamedLock> {
-    let name = super::transport::lock_name(&settings.daemon_service_name, kind);
+    let name = super::transport::lock_name(&settings.daemon.service_name, kind);
     #[cfg(windows)]
     let _secured = super::object_security::create_mutex(&name, &settings.ipc)
         .with_context(|| format!("failed to create daemon {kind} lock"))?;

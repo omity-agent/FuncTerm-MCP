@@ -1,62 +1,18 @@
+[daemon]
 # 本地 Daemon 的 IPC 服务名
-daemon_service_name = "functerm/daemon"
-
-# Daemon 结构化诊断的过滤规则；可通过 FUNCTERM_DIAGNOSTICS_FILTER 覆盖。
-# 设为 functerm=debug 可观察命令生命周期。
-diagnostics_filter = "warn"
-
-# Shell PTY 的默认行数。
-terminal_rows = 30
-
-# Shell PTY 的默认列数。
-terminal_cols = 120
-terminal_cell_width = 8
-terminal_cell_height = 16
-
-# 初始终端标题。
-terminal_model_title = ""
-
-# Shell 启动注入脚本写入 ready 文件前最多等待的秒数。
-shell_startup_timeout_seconds = 60.0
-
-# 默认加载 Shell Profile
-shell_load_profile = true
-
-# 忽略 Shell Profile 中的提示符、颜色和 Shell 集成样式
-shell_ignore_style = true
-
-# 是否默认分别捕获 stdout 和 stderr；false 时保留终端句柄并捕获合并的终端输出。
-command_separate_output = false
-
-# 命令输出计数与 View Token 起始位置使用的内置分词编码。
-output_token_encoding = "o200k_base"
+service_name = "functerm/daemon"
 
 # Root Daemon 创建普通权限 Tab 时使用的 Unix 用户；留空时使用 Daemon 的真实 UID 或 SUDO_UID。
 # 可通过 FUNCTERM_UNIX_NORMAL_USER 指定
 unix_normal_user = ""
 
-# PowerShell 可执行文件候选
-powershell = ["pwsh", "pwsh-preview"]
+# Daemon 中可同时执行的阻塞操作数
+blocking_concurrency = 32
 
-# Bash 可执行文件候选。
-bash = ["bash"]
+# daemon stop/restart 等待所有终端会话清理完成的最长秒数。
+shutdown_timeout_seconds = 45.0
 
-# NuShell 可执行文件候选。
-nushell = ["nu"]
-
-# Zsh 可执行文件候选。
-zsh = ["zsh"]
-
-# Windows CMD 可执行文件候选。
-cmd = ["cmd"]
-
-# Bun 可执行文件候选。
-bun = ["bun"]
-
-# Python 可执行文件候选。
-python = ["python3", "python"]
-
-[resource_alerts]
+[daemon.resource_alerts]
 # 在系统资源达到警戒值时警告。可通过 FUNCTERM_RESOURCE_ALERTS 覆盖
 enabled = true
 
@@ -67,22 +23,12 @@ cpu_percent = 80
 ram_percent = 80
 vram_percent = 80
 
-[benchmark]
-# 请求路径累计活跃计时；通过 FUNCTERM_BENCHMARK_PROCESSING_TIMING 临时启用。
-processing_timing = false
-
 [ipc]
 # IPC 连接建立与 Daemon 探测的最长等待秒数
 setup_timeout_seconds = 15.0
 
-# daemon stop/restart 等待所有终端会话清理完成的最长秒数。
-shutdown_timeout_seconds = 45.0
-
 # 单条 IPC 消息的最大字节数
 max_frame_bytes = 67108864
-
-# Daemon 中可同时执行的阻塞操作数
-blocking_concurrency = 32
 
 # Windows IPC 管道与互斥锁仅授予 SYSTEM 及当前用户访问权限；{user_sid} 从进程令牌读取。
 windows_access_control = "D:P(A;;GA;;;SY)(A;;GA;;;{user_sid})"
@@ -90,21 +36,64 @@ windows_access_control = "D:P(A;;GA;;;SY)(A;;GA;;;{user_sid})"
 # 中等完整性标签允许已获 DACL 授权的普通权限客户端访问管理员 Daemon 的管道与互斥锁。
 windows_security_label = "S:(ML;;NW;;;ME)"
 
+[diagnostics]
+# 结构化诊断的过滤规则；可通过 FUNCTERM_DIAGNOSTICS_FILTER 覆盖。
+# 设为 functerm=debug 可观察命令生命周期。
+filter = "warn"
+
+# 请求路径累计活跃计时；通过 FUNCTERM_BENCHMARK_PROCESSING_TIMING 临时启用。
+processing_timing = false
+
+[terminal]
+# PTY 行列数及单元格像素尺寸
+rows = 30
+cols = 120
+cell_width = 8
+cell_height = 16
+initial_title = ""
+
+[shell]
+# Shell 启动注入脚本写入 ready 文件前最多等待的秒数。
+startup_timeout_seconds = 60.0
+
+# 默认加载 Shell Profile
+load_profile = true
+
+# 忽略 Shell Profile 中的提示符、颜色和 Shell 集成样式
+ignore_style = true
+
+[shell.executables]
+powershell = ["pwsh", "pwsh-preview"]
+bash = ["bash"]
+nushell = ["nu"]
+zsh = ["zsh"]
+cmd = ["cmd"]
+bun = ["bun"]
+python = ["python3", "python"]
+
+[output]
+# 是否默认分别捕获 stdout 和 stderr；false 时保留终端句柄并捕获合并的终端输出。
+separate = false
+
+# 命令输出计数与 View Token 起始位置使用的内置分词编码。
+token_encoding = "o200k_base"
+
 [mcp]
 # Run 是否接收单个脚本参数；命令行 --single-parameter-run 或 FUNCTERM_MCP_SINGLE_PARAMETER_RUN 可开启。
 single_parameter_run = false
 
-# 省略 wait_timeout 时的默认秒数；先限制在 min/max 内，再乘以倍率。可通过 FUNCTERM_MCP_WAIT_TIMEOUT_DEFAULT 覆盖。
-wait_timeout_default = 16.0
+[mcp.wait_timeout]
+# 省略 wait_timeout 时的默认秒数；先限制在 minimum/maximum 内，再乘以倍率。可通过 FUNCTERM_MCP_WAIT_TIMEOUT_DEFAULT 覆盖。
+default_seconds = 16.0
 
 # MCP 工具 wait_timeout 接受的最小秒数，包含边界；命令行 --wait-timeout-min 可覆盖。
-wait_timeout_min = 10.0
+minimum = 10.0
 
 # 可选的最大秒数，包含边界；不设置时无上限。命令行 --wait-timeout-max 可覆盖。
-# wait_timeout_max = 60.0
+# maximum = 60.0
 
 # MCP 工具 wait_timeout 的等待时间倍率；命令行 --wait-timeout-multiplier 可覆盖。
-wait_timeout_multiplier = 1.0
+multiplier = 1.0
 
 [mcp.http]
 # Daemon 内置的无身份验证 MCP HTTP 服务；默认允许所有 IPv4 网络接口访问。
@@ -129,54 +118,122 @@ max_request_body_bytes = 67108864
 # output_mode = "terminal" # terminal 或 separated
 
 # MCP 工具及其参数的描述；描述设为空字符串时不向 MCP 客户端提供该描述。
-[mcp.new_tab]
+[mcp.tools.new_tab]
 description = "打开新的终端标签页。返回 tab_id。"
 
-[mcp.new_tab.parameters]
+[mcp.tools.new_tab.parameters]
 tabs = "Tab 是有状态的持久会话。提示：可通过命令改变 CWD（如 `cd` 命令）"
 
-[mcp.new_tab.item_parameters]
+[mcp.tools.new_tab.items]
 starting_directory = "初始位置"
 starting_shell = "启动时使用的命令环境。\n在 Windows 系统上：Bash 对应 MSYS2 Bash 或 Git Bash；Z shell 不可用；不建议使用 CMD。"
 elevated = ""
 
-[mcp.manual_write]
+[mcp.tools.manual_write]
 description = "手动写入键盘输入。适用于使用 TUI 程序、点击快捷键等场景。调用时需在 text 和 bytes 中选择一个传入。"
 
-[mcp.manual_write.parameters]
+[mcp.tools.manual_write.parameters]
 inputs = ""
 wait_timeout = "等待终端画面变化的最长时长，单位为秒。"
 
-[mcp.manual_write.item_parameters]
+[mcp.tools.manual_write.items]
 tab_id = "该工具仅在 Tab 处于非空闲状态时有效"
 text = "要写入的 UTF-8 文本"
 bytes = "要写入的原始字节"
 
-[mcp.run]
+[mcp.tools.run]
 description = "执行命令。工具会在等待时长结束或命令结束时输出。"
 
-[mcp.run.parameters]
+[mcp.tools.run.parameters]
 commands = "向一个或多个不同的 Tab 发送命令。提示：可通过终端图像协议查看图片"
 wait_timeout = "等待时长，单位为秒。命令不会在时间结束后终止，仍可通过 view 查看后续。"
 
-[mcp.run.item_parameters]
+[mcp.tools.run.items]
 tab_id = "每个 Tab 在同一时刻仅能有一份命令正在运行，Tab 繁忙时收到的命令会被丢弃。"
 command = "Single-line or multi-line commands"
 separate_output = "是否分别捕获 stdout 和 stderr。false 时保留终端句柄。"
 
-[mcp.script_run]
-description = "每个命令块以一行元数据标头开始，其后直到下一个标头为止的行都是命令正文（支持多行）。元数据标头形如 `*** tab_id: <id>; wait_timeout: <seconds>;`"
+[mcp.tools.run.single_parameter]
+script = "每个命令块以一行元数据标头开始，其后直到下一个标头为止的行都是命令正文（支持多行）。元数据标头形如 `*** tab_id: <id>; wait_timeout: <seconds>;`"
 
-[mcp.script_run.parameters]
-script = ""
+[mcp.tools.view]
+description = "查看状态。该工具会在等待时长结束或命令结束时输出。"
 
-[mcp.view]
-description = "查看状态。该工具会在等待时长结束或命令结束时输出。CLI：`functerm view <id>`"
-
-[mcp.view.parameters]
+[mcp.tools.view.parameters]
 queries = ""
 wait_timeout = "等待时长，单位为秒。"
 
-[mcp.view.item_parameters]
+[mcp.tools.view.items]
 id = "如果输入命令 ID，将返回该命令目前的状态；如果输入标签页 ID，将返回终端屏幕范围内显示的内容。一般输入命令 ID。"
 start_token = "输出起始 Token 的索引。用于跳过输出中已经读过的部分；默认值为 1；不适用于 Separate Output。"
+
+[cli]
+description = "Manage persistent terminal tabs or serve MCP over stdio."
+
+[cli.commands.mcp]
+description = "Start the MCP server over stdio."
+
+[cli.commands.mcp.parameters]
+single_parameter_run = "Accept a single script parameter for the run tool."
+no_profile = "Disable Shell Profile loading for all Tabs created by this MCP server"
+fix_privilege = "Fix New Tab permissions and hide its elevated input"
+output_mode = "Fix command output handling and hide its separate_output input"
+wait_timeout_min = "Minimum accepted MCP tool wait_timeout in seconds, before applying the multiplier"
+wait_timeout_max = "Maximum accepted MCP tool wait_timeout in seconds, before applying the multiplier"
+wait_timeout_multiplier = "Multiply MCP tool wait_timeout values by this positive factor"
+
+[cli.commands.daemon]
+description = "Manage the background daemon."
+
+[cli.commands.daemon.commands.start]
+description = "Start the daemon in the background."
+parameters.single_parameter_run = "Accept a single script parameter for the HTTP run tool."
+
+[cli.commands.daemon.commands.stop]
+description = "Stop the daemon and terminate tabs and running commands."
+
+[cli.commands.daemon.commands.restart]
+description = "Stop the daemon, then start a fresh instance."
+parameters.single_parameter_run = "Accept a single script parameter for the HTTP run tool."
+
+[cli.commands.new-tab]
+description = "Open a terminal tab and print its ID."
+
+[cli.commands.new-tab.parameters]
+starting_directory = "Initial working directory"
+starting_shell = "Shell to start (powershell, bash, nu, zsh, cmd, bun or python)"
+no_profile = "Disable Shell Profile loading"
+elevated = "Use Root/administrator permissions already held by the Daemon"
+
+[cli.commands.close]
+description = "Close a terminal tab."
+
+[cli.commands.close.parameters]
+tab_id = "ID of the tab to close"
+current = "Close the tab running this command"
+
+[cli.commands.manual-write]
+description = "Send text or raw bytes to a running command."
+
+[cli.commands.manual-write.parameters]
+tab_id = "ID of the tab running the command"
+text = "UTF-8 text to send"
+bytes = "Base64-encoded bytes to send"
+wait_timeout = "Seconds to wait for the terminal screen to change"
+
+[cli.commands.run]
+description = "Run a command in an idle terminal tab."
+
+[cli.commands.run.parameters]
+tab_id = "ID of the tab to run the command in"
+command = "Single-line or multi-line shell command"
+separate_output = "Capture stdout and stderr separately instead of using the terminal"
+wait_timeout = "Seconds to wait for completion without stopping the command"
+
+[cli.commands.view]
+description = "Show a command's status or a tab's current screen."
+
+[cli.commands.view.parameters]
+id = "Command ID or tab ID"
+wait_timeout = "Seconds to wait for the command to finish"
+start_token = "First output token to show (not used for separate output)"

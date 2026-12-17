@@ -10,7 +10,7 @@ use core::num::NonZeroUsize;
 use core::time::Duration;
 use std::path::PathBuf;
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version)]
 pub(super) struct Args {
     #[command(subcommand)]
     pub(super) command: Option<CliCommand>,
@@ -27,12 +27,9 @@ pub(super) enum CliCommand {
         starting_directory: Option<PathBuf>,
         # [arg (long , default_value = "powershell" , value_parser = ShellChoice :: from_canonical_name)]
         starting_shell: ShellChoice,
-        #[arg(long, help = "Disable Shell Profile loading")]
+        #[arg(long)]
         no_profile: bool,
-        #[arg(
-            long,
-            help = "Use Root/administrator permissions already held by the Daemon"
-        )]
+        #[arg(long)]
         elevated: bool,
     },
     Close {
@@ -149,11 +146,8 @@ pub(super) enum CliCommand {
 }
 #[derive(Subcommand)]
 pub(super) enum DaemonCommand {
-    /// Start the daemon in the background.
     Start(RunModeOptions),
-    /// Stop the daemon and terminate tabs and running commands.
     Stop,
-    /// Stop the daemon, then start a fresh instance.
     Restart(RunModeOptions),
 }
 #[derive(Default, clap::Args)]

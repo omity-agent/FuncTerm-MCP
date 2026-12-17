@@ -40,7 +40,7 @@ async fn start_locked(settings: &Settings) -> Result<bool> {
     if client::probe(settings).await? {
         return Ok(false);
     }
-    let service_name = settings.daemon_service_name.clone();
+    let service_name = settings.daemon.service_name.clone();
     let timeout = settings.ipc.setup_timeout()?;
     let single_parameter_run = settings.mcp.single_parameter_run;
     let spawned = tokio::task::spawn_blocking(move || {
@@ -63,7 +63,7 @@ async fn stop_locked(settings: &Settings) -> Result<bool> {
         return Ok(false);
     };
     tokio::time::timeout(
-        settings.ipc.shutdown_timeout()?,
+        settings.daemon.shutdown_timeout()?,
         connection.call(Request::Shutdown),
     )
     .await

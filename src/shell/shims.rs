@@ -58,7 +58,7 @@ pub(crate) fn environment(
         (OsString::from(PATH_ENV), path),
         (
             OsString::from(DAEMON_SERVICE_NAME_ENV),
-            OsString::from(&settings.daemon_service_name),
+            OsString::from(&settings.daemon.service_name),
         ),
         (
             OsString::from(SHIM_DIR_ENV),

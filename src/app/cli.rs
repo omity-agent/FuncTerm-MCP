@@ -1,4 +1,4 @@
-use super::interface::{self, Args, CliCommand, DaemonCommand, print_result};
+use super::interface::{self, CliCommand, DaemonCommand, print_result};
 use crate::foundation::{
     config::{self, wait_timeout_from_seconds},
     privileges,
@@ -7,9 +7,8 @@ use crate::runtime::protocol::{EnvironmentSnapshot, KeyboardInput, Request};
 use crate::runtime::service_control;
 use anyhow::{Context as _, Result};
 use base64_turbo::STANDARD;
-use clap::Parser as _;
 pub(crate) async fn run() -> Result<std::process::ExitCode> {
-    let args = Args::parse();
+    let args = super::help::parse()?;
     match args
         .command
         .unwrap_or_else(|| CliCommand::Mcp(super::stdio::Options::default()))
@@ -130,7 +129,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
                     starting_directory.as_deref(),
                 )?,
                 starting_shell,
-                load_profile: settings.shell_load_profile && !no_profile,
+                load_profile: settings.shell.load_profile && !no_profile,
                 elevated,
                 environment: EnvironmentSnapshot::capture(),
             };
@@ -169,7 +168,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             let request = Request::Run {
                 tab_id,
                 command: shell_command,
-                separate_output: separate_output.unwrap_or(settings.command_separate_output),
+                separate_output: separate_output.unwrap_or(settings.output.separate),
                 wait_timeout: wait_timeout_from_seconds(wait_timeout_seconds)?,
             };
             print_result(interface::execute(&settings, request).await)

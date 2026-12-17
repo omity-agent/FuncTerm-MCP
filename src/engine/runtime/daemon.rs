@@ -15,7 +15,7 @@ pub(crate) mod dispatch;
 pub(crate) mod report;
 pub(crate) mod resource_alerts;
 pub(crate) async fn run(settings: Settings) -> Result<()> {
-    crate::engine::init_diagnostics(&settings.diagnostics_filter)?;
+    crate::engine::init_diagnostics(&settings.diagnostics.filter)?;
     let mut startup_reporter = StartupReporter::from_env();
     match run_inner(settings, &mut startup_reporter).await {
         Ok(()) => Ok(()),
@@ -27,10 +27,11 @@ pub(crate) async fn run(settings: Settings) -> Result<()> {
 }
 async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -> Result<()> {
     control_signal::enable_ctrl_c_for_descendants()?;
-    let service_name = settings.daemon_service_name.clone();
+    let service_name = settings.daemon.service_name.clone();
     let _daemon_instance = crate::runtime::daemon_lock::acquire_instance(&settings)?;
     let ipc = settings.ipc.clone();
-    let measure_processing = settings.benchmark.processing_timing;
+    let shutdown_timeout = settings.daemon.shutdown_timeout()?;
+    let measure_processing = settings.diagnostics.processing_timing;
     let http_settings = settings.clone();
     let handler = tokio::task::spawn_blocking(move || Dispatcher::new(settings))
         .await
@@ -71,8 +72,7 @@ async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -
     while let Some(result) = workers.join_next().await {
         report_worker(result);
     }
-    let (http_stopped, stopped) =
-        tokio::join!(http.stop(ipc.shutdown_timeout()?), dispatcher.shutdown());
+    let (http_stopped, stopped) = tokio::join!(http.stop(shutdown_timeout), dispatcher.shutdown());
     if let Err(error) = http_stopped.as_ref() {
         tracing::error!("MCP HTTP shutdown failed");
         tracing::debug!(

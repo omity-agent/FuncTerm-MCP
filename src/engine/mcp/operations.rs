@@ -26,7 +26,7 @@ impl Operation for NewTabOptions {
         Ok(Request::NewTab {
             starting_directory,
             starting_shell: self.starting_shell,
-            load_profile: settings.shell_load_profile,
+            load_profile: settings.shell.load_profile,
             elevated: self.elevated,
             environment: EnvironmentSnapshot::capture(),
         })
@@ -61,9 +61,7 @@ impl Operation for RunInput {
         Ok(Request::Run {
             tab_id: self.tab_id,
             command: self.command,
-            separate_output: self
-                .separate_output
-                .unwrap_or(settings.command_separate_output),
+            separate_output: self.separate_output.unwrap_or(settings.output.separate),
             wait_timeout,
         })
     }

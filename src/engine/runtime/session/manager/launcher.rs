@@ -30,10 +30,10 @@ pub(super) struct ShellLauncher {
 impl ShellLauncher {
     pub(super) fn new(settings: Settings) -> Result<Self> {
         let root = temp::daemon_root()?;
-        temp::clear_service_runtime(&root, &settings.daemon_service_name)?;
+        temp::clear_service_runtime(&root, &settings.daemon.service_name)?;
         let generation = format!("{}-{}", std::process::id(), nanoid::nanoid!());
         let generation_root =
-            temp::generation_root(&root, &settings.daemon_service_name, &generation);
+            temp::generation_root(&root, &settings.daemon.service_name, &generation);
         let shim_dir = temp::shim_directory(&generation_root);
         Ok(Self {
             settings,
@@ -48,7 +48,7 @@ impl ShellLauncher {
         self.stopping.cancel();
     }
     pub(super) fn cleanup(&self) -> Result<()> {
-        temp::clear_service_runtime(&self.runtime_root, &self.settings.daemon_service_name)
+        temp::clear_service_runtime(&self.runtime_root, &self.settings.daemon.service_name)
     }
     pub(super) fn launch(
         &self,
@@ -61,8 +61,8 @@ impl ShellLauncher {
         client_environment: EnvironmentSnapshot,
     ) -> Result<Arc<ShellSession>> {
         let startup_timeout =
-            Duration::try_from_secs_f64(self.settings.shell_startup_timeout_seconds)
-                .context("shell_startup_timeout_seconds must be finite and non-negative")?;
+            Duration::try_from_secs_f64(self.settings.shell.startup_timeout_seconds)
+                .context("shell.startup_timeout_seconds must be finite and non-negative")?;
         let identity = ShellIdentity::resolve(elevated, &self.settings)?;
         let directory = temp::create_tab_directory(&self.generation_root, tab_id)?;
         let tab_root = directory.path();
@@ -117,10 +117,10 @@ impl ShellLauncher {
             starting_directory,
             tab_root,
             load_profile,
-            self.settings.shell_ignore_style,
+            self.settings.shell.ignore_style,
             EnvironmentSnapshot::from_variables(variables),
         )?;
-        let size = self.settings.pty_size()?;
+        let size = self.settings.terminal.pty_size()?;
         let ready_file = startup.ready_file.clone();
         let spawned =
             spawn_builder::launch(&executable, startup, starting_directory, &identity, size)?;
@@ -137,7 +137,7 @@ impl ShellLauncher {
         let writer = Arc::new(Mutex::new(spawned.writer));
         let screen = match Terminal::new(
             size,
-            &self.settings.terminal_model_title,
+            &self.settings.terminal.initial_title,
             identity,
             Arc::clone(&writer),
         ) {

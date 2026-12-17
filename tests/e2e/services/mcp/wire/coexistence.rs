@@ -104,12 +104,11 @@ fn single_parameter_run_matches_across_transports() {
     let stdio_tools = stdio.request("tools/list", json!({}));
     let tools = field(&http_tools, "/result/tools");
     assert_eq!(tools, field(&stdio_tools, "/result/tools"));
-    let run = tools
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|tool| text(tool, "/name") == "run")
-        .unwrap();
+    let run = run_tool(tools);
+    let mut standard = McpSession::with_protocol_version(Rc::clone(&daemon), &[], version);
+    let listed = standard.request("tools/list", json!({}));
+    let batch = run_tool(field(&listed, "/result/tools"));
+    assert_eq!(run.get("description"), batch.get("description"));
     assert_eq!(
         field(run, "/inputSchema/properties")
             .as_object()
@@ -145,6 +144,14 @@ fn single_parameter_run_matches_across_transports() {
     assert_script_results(&script, &markers, |name, arguments| {
         stdio.call(name, arguments)
     });
+}
+fn run_tool(tools: &Value) -> &Value {
+    tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| text(tool, "/name") == "run")
+        .unwrap()
 }
 fn assert_script_results(
     script: &str,

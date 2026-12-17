@@ -23,29 +23,25 @@ impl FromStr for WaitTimeoutMultiplier {
 }
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub(crate) struct WaitTimeoutSettings {
-    #[serde(rename = "wait_timeout_default")]
     pub(crate) default_seconds: f64,
-    #[serde(rename = "wait_timeout_min")]
     pub(crate) minimum: f64,
-    #[serde(rename = "wait_timeout_max")]
     pub(crate) maximum: Option<f64>,
-    #[serde(rename = "wait_timeout_multiplier")]
     pub(crate) multiplier: WaitTimeoutMultiplier,
 }
 impl WaitTimeoutSettings {
     pub(crate) fn validate(self) -> Result<()> {
-        wait_timeout_from_seconds(self.minimum).context("invalid mcp.wait_timeout_min")?;
+        wait_timeout_from_seconds(self.minimum).context("invalid mcp.wait_timeout.minimum")?;
         if let Some(maximum) = self.maximum {
-            wait_timeout_from_seconds(maximum).context("invalid mcp.wait_timeout_max")?;
+            wait_timeout_from_seconds(maximum).context("invalid mcp.wait_timeout.maximum")?;
             ensure!(
                 maximum >= self.minimum,
-                "mcp.wait_timeout_max must be greater than or equal to mcp.wait_timeout_min"
+                "mcp.wait_timeout.maximum must be greater than or equal to mcp.wait_timeout.minimum"
             );
         }
         wait_timeout_from_seconds(self.default_seconds)
-            .context("invalid mcp.wait_timeout_default")?;
+            .context("invalid mcp.wait_timeout.default_seconds")?;
         self.scale(self.default_within_limits())
-            .context("invalid effective mcp.wait_timeout_default")?;
+            .context("invalid effective mcp.wait_timeout.default_seconds")?;
         Ok(())
     }
     pub(crate) fn default_within_limits(self) -> f64 {

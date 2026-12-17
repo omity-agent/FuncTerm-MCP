@@ -14,7 +14,7 @@ impl core::fmt::Debug for DaemonClient {
 impl DaemonClient {
     pub(crate) async fn connect(settings: &Settings) -> Result<Self> {
         let stream =
-            crate::runtime::transport::connect(&settings.daemon_service_name, &settings.ipc)
+            crate::runtime::transport::connect(&settings.daemon.service_name, &settings.ipc)
                 .await?;
         Ok(Self { stream })
     }
@@ -60,7 +60,7 @@ impl DaemonClient {
 }
 pub(crate) fn run_daemon_launcher() -> Result<()> {
     let settings = crate::foundation::config::load()?;
-    super::daemon_spawn::run_launcher(&settings.daemon_service_name)
+    super::daemon_spawn::run_launcher(&settings.daemon.service_name)
 }
 pub(super) async fn probe(settings: &Settings) -> Result<bool> {
     let Some(mut client) = DaemonClient::connect_if_running(settings).await? else {

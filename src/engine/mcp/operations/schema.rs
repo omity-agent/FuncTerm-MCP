@@ -1,13 +1,7 @@
-use super::Operation as _;
-use crate::foundation::config::{McpSettings, ToolDescription};
-use crate::mcp::{
-    McpServer, WaitTimeoutSettings,
-    arguments::{ManualWriteInput, NewTabOptions, RunInput, ViewQuery},
-};
+use crate::foundation::config::{ToolDescription, WaitTimeoutSettings};
 use alloc::{borrow::Cow, collections::BTreeMap, sync::Arc};
 use anyhow::{Context as _, Result, bail};
 use rmcp::{
-    handler::server::router::tool::ToolRouter,
     model::{JsonObject, Tool},
     serde_json::Value,
 };
@@ -16,63 +10,26 @@ use schemars::{
     transform::{RecursiveTransform, RestrictFormats, Transform as _},
 };
 pub(super) fn apply(
-    router: &mut ToolRouter<McpServer>,
-    descriptions: &McpSettings,
-    fixed_privilege: bool,
-    fixed_output: bool,
-) -> Result<()> {
-    let mut new_tab = descriptions.new_tab.clone();
-    if fixed_privilege {
-        new_tab.item_parameters.remove("elevated");
-    }
-    let mut run = descriptions.run.clone();
-    if fixed_output {
-        run.item_parameters.remove("separate_output");
-    }
-    let (run_parameter, run_description) = if descriptions.single_parameter_run {
-        (None, &descriptions.script_run)
-    } else {
-        (Some(RunInput::LIST_PARAMETER), &run)
-    };
-    let tools = [
-        ("new_tab", Some(NewTabOptions::LIST_PARAMETER), &new_tab),
-        (
-            "manual_write",
-            Some(ManualWriteInput::LIST_PARAMETER),
-            &descriptions.manual_write,
-        ),
-        ("run", run_parameter, run_description),
-        ("view", Some(ViewQuery::LIST_PARAMETER), &descriptions.view),
-    ];
-    for (name, list_parameter, description) in tools {
-        let route = router
-            .map
-            .get_mut(name)
-            .with_context(|| format!("MCP tool {name} is missing from the tool router"))?;
-        apply_to_route(
-            name,
-            list_parameter,
-            &mut route.attr,
-            description,
-            descriptions.wait_timeout,
-        )?;
-    }
-    Ok(())
-}
-fn apply_to_route(
-    name: &str,
-    list_parameter: Option<&str>,
     tool: &mut Tool,
     description: &ToolDescription,
+    list_parameter: Option<&str>,
+    hidden_item: Option<&str>,
     timing: WaitTimeoutSettings,
 ) -> Result<()> {
-    tool.description = optional_description(&description.description);
+    let name = tool.name.as_ref();
+    let text = &description.description;
+    tool.description = (!text.is_empty()).then(|| Cow::Owned(text.clone()));
+    let parameters = if list_parameter.is_some() {
+        &description.parameters
+    } else {
+        &description.single_parameter
+    };
     let mut input_schema = tool.input_schema.as_ref().clone();
     let properties = input_schema
         .get_mut("properties")
         .and_then(Value::as_object_mut)
         .with_context(|| format!("MCP tool {name} input schema has no properties object"))?;
-    apply_parameters(name, properties, &description.parameters)?;
+    apply_parameters(name, properties, parameters, None)?;
     if let Some(timeout) = properties.get_mut("wait_timeout") {
         let schema = timeout
             .as_object_mut()
@@ -90,7 +47,8 @@ fn apply_to_route(
         apply_parameters(
             &format!("{name}.{parameter}"),
             item_properties,
-            &description.item_parameters,
+            &description.items,
+            hidden_item,
         )?;
     }
     tool.input_schema = normalize_schema(input_schema, true)?;
@@ -126,42 +84,25 @@ fn require_properties(schema: &mut Schema) {
 }
 fn apply_parameters(
     name: &str,
-    properties: &mut rmcp::serde_json::Map<String, Value>,
+    properties: &mut JsonObject,
     descriptions: &BTreeMap<String, String>,
+    hidden: Option<&str>,
 ) -> Result<()> {
-    ensure_parameter_names(name, properties, descriptions)?;
-    for (parameter_name, parameter_description) in descriptions {
-        let schema_value = properties
-            .get_mut(parameter_name)
-            .with_context(|| format!("MCP tool {name} parameter {parameter_name} is missing"))?;
-        let parameter_schema = schema_value.as_object_mut().with_context(|| {
-            format!("MCP tool {name} parameter {parameter_name} has an invalid schema")
+    for key in descriptions.keys() {
+        if Some(key.as_str()) != hidden && !properties.contains_key(key) {
+            bail!("MCP tool {name} has an unknown parameter {key}");
+        }
+    }
+    for (key, value) in properties {
+        let description = descriptions.get(key).with_context(|| {
+            format!("MCP tool {name} has no description configuration for parameter {key}")
         })?;
-        set_description(parameter_schema, parameter_description);
+        let schema = value
+            .as_object_mut()
+            .with_context(|| format!("MCP tool {name} parameter {key} has an invalid schema"))?;
+        set_description(schema, description);
     }
     Ok(())
-}
-fn ensure_parameter_names(
-    tool_name: &str,
-    properties: &rmcp::serde_json::Map<String, Value>,
-    descriptions: &BTreeMap<String, String>,
-) -> Result<()> {
-    for parameter_name in descriptions.keys() {
-        if !properties.contains_key(parameter_name) {
-            bail!("MCP tool {tool_name} has an unknown parameter {parameter_name}");
-        }
-    }
-    for parameter_name in properties.keys() {
-        if !descriptions.contains_key(parameter_name) {
-            bail!(
-                "MCP tool {tool_name} has no description configuration for parameter {parameter_name}"
-            );
-        }
-    }
-    Ok(())
-}
-fn optional_description(description: &str) -> Option<Cow<'static, str>> {
-    (!description.is_empty()).then(|| Cow::Owned(description.to_owned()))
 }
 fn set_description(parameter: &mut rmcp::serde_json::Map<String, Value>, description: &str) {
     if description.is_empty() {

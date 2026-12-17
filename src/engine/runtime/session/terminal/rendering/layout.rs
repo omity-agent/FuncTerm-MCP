@@ -7,7 +7,6 @@ use wezterm_escape_parser::{
 };
 use wezterm_term::TerminalSize;
 pub(super) const MAX_CELLS: u32 = 4096;
-
 #[derive(Clone, Copy)]
 pub(super) struct Dimensions {
     pub(super) width: u32,

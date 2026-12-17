@@ -106,7 +106,7 @@ pub(crate) fn window_title_sequence(title: &str) -> anyhow::Result<String> {
 }
 pub(crate) fn validate_window_title(title: &str) -> anyhow::Result<()> {
     if title.chars().any(char::is_control) {
-        anyhow::bail!("terminal_model_title must not contain control characters");
+        anyhow::bail!("window title must not contain control characters");
     }
     Ok(())
 }

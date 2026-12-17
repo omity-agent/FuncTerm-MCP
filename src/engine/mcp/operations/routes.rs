@@ -1,57 +1,87 @@
-use super::{schema, script};
+use super::{Operation as _, schema, script};
 use crate::foundation::config::FixPrivilege;
 use crate::foundation::config::{McpSettings, OutputMode};
 use crate::mcp::{
     McpServer,
     arguments::{
-        FixedCommandInput, FixedNewTabOptions, ManualWriteRequest, NewTabOptions, NewTabRequest,
-        RunInput, RunRequest, ScriptRequest, ViewRequest,
+        FixedCommandInput, FixedNewTabOptions, ManualWriteInput, ManualWriteRequest, NewTabOptions,
+        NewTabRequest, RunInput, RunRequest, ScriptRequest, ViewQuery, ViewRequest,
     },
     batch,
     collection::BatchOutput,
     output::{self, internal_error},
 };
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use core::time::Duration;
 use rmcp::{
     ErrorData,
-    handler::server::{router::tool::ToolRouter, tool::schema_for_output, wrapper::Parameters},
+    handler::server::{
+        router::tool::{ToolRoute, ToolRouter},
+        tool::schema_for_output,
+        wrapper::Parameters,
+    },
     model::CallToolResult,
-    tool, tool_router,
+    tool,
 };
 pub(in crate::engine::mcp) fn router(
     settings: &McpSettings,
     fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
 ) -> Result<ToolRouter<McpServer>> {
-    let mut router = McpServer::tool_router();
-    for (internal, public, selected) in [
-        ("fixed_new_tab", "new_tab", fix_privilege.is_some()),
+    let new_tab = if fix_privilege.is_some() {
+        ToolRoute::new(
+            McpServer::fixed_new_tab_tool_attr(),
+            McpServer::fixed_new_tab,
+        )
+    } else {
+        ToolRoute::new(McpServer::new_tab_tool_attr(), McpServer::new_tab)
+    };
+    let run = if settings.single_parameter_run {
+        ToolRoute::new(McpServer::script_run_tool_attr(), McpServer::script_run)
+    } else if output_mode.is_some() {
+        ToolRoute::new(McpServer::fixed_run_tool_attr(), McpServer::fixed_run)
+    } else {
+        ToolRoute::new(McpServer::run_tool_attr(), McpServer::run)
+    };
+    let tools = &settings.tools;
+    let mut router = ToolRouter::new();
+    for (mut route, description, list, hidden) in [
         (
-            "fixed_run",
-            "run",
-            output_mode.is_some() && !settings.single_parameter_run,
+            new_tab,
+            &tools.new_tab,
+            Some(NewTabOptions::LIST_PARAMETER),
+            fix_privilege.map(|_| "elevated"),
         ),
-        ("script_run", "run", settings.single_parameter_run),
+        (
+            ToolRoute::new(McpServer::manual_write_tool_attr(), McpServer::manual_write),
+            &tools.manual_write,
+            Some(ManualWriteInput::LIST_PARAMETER),
+            None,
+        ),
+        (
+            run,
+            &tools.run,
+            (!settings.single_parameter_run).then_some(RunInput::LIST_PARAMETER),
+            output_mode.map(|_| "separate_output"),
+        ),
+        (
+            ToolRoute::new(McpServer::view_tool_attr(), McpServer::view),
+            &tools.view,
+            Some(ViewQuery::LIST_PARAMETER),
+            None,
+        ),
     ] {
-        let mut route = router
-            .map
-            .remove(internal)
-            .with_context(|| format!("MCP route {internal} is missing"))?;
-        if selected {
-            route.attr.name = public.to_owned().into();
-            router.map.insert(public.to_owned().into(), route);
-        }
+        schema::apply(
+            &mut route.attr,
+            description,
+            list,
+            hidden,
+            settings.wait_timeout,
+        )?;
+        router.add_route(route);
     }
-    schema::apply(
-        &mut router,
-        settings,
-        fix_privilege.is_some(),
-        output_mode.is_some(),
-    )?;
     Ok(router)
 }
-#[tool_router(router = tool_router)]
 impl McpServer {
     #[tool(name = "new_tab", output_schema = schema_for_output::<BatchOutput<output::NewTabOutput<'static>>>())]
     async fn new_tab(
@@ -60,7 +90,7 @@ impl McpServer {
     ) -> Result<CallToolResult, ErrorData> {
         batch::run(&self.settings, &self.backend, request.tabs, Duration::ZERO).await
     }
-    #[tool(name = "fixed_new_tab", output_schema = schema_for_output::<BatchOutput<output::NewTabOutput<'static>>>())]
+    #[tool(name = "new_tab", output_schema = schema_for_output::<BatchOutput<output::NewTabOutput<'static>>>())]
     async fn fixed_new_tab(
         &self,
         Parameters(request): Parameters<NewTabRequest<FixedNewTabOptions>>,
@@ -101,7 +131,7 @@ impl McpServer {
         )
         .await
     }
-    #[tool(name = "fixed_run", output_schema = schema_for_output::<BatchOutput<output::RunOutput<'static>>>())]
+    #[tool(name = "run", output_schema = schema_for_output::<BatchOutput<output::RunOutput<'static>>>())]
     async fn fixed_run(
         &self,
         Parameters(request): Parameters<RunRequest<FixedCommandInput>>,
@@ -116,7 +146,7 @@ impl McpServer {
             .collect();
         batch::run_timed(&self.settings, &self.backend, entries, request.wait_timeout).await
     }
-    #[tool(name = "script_run", output_schema = schema_for_output::<BatchOutput<output::RunOutput<'static>>>())]
+    #[tool(name = "run", output_schema = schema_for_output::<BatchOutput<output::RunOutput<'static>>>())]
     async fn script_run(
         &self,
         Parameters(request): Parameters<ScriptRequest>,

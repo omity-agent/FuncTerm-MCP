@@ -1,32 +1,51 @@
+mod mcp;
 mod policy;
-mod transport;
-pub(crate) use transport::IpcSettings;
 mod timeouts;
-use alloc::collections::BTreeMap;
+mod transport;
 use anyhow::{Context as _, Result, ensure};
+use core::num::NonZeroU16;
 use core::str::FromStr;
+pub(crate) use mcp::{McpSettings, ToolDescription};
 pub(crate) use policy::{FixPrivilege, OutputMode, ResourceAlertSettings};
 use serde::Deserialize;
 pub(crate) use timeouts::{WaitTimeoutMultiplier, WaitTimeoutSettings, wait_timeout_from_seconds};
+use transport::DaemonSettings;
+pub(crate) use transport::IpcSettings;
 const SETTINGS: &str = include_str!("../../settings.toml");
 pub(crate) const DAEMON_SERVICE_NAME_ENV: &str = "FUNCTERM_DAEMON_SERVICE_NAME";
 pub(crate) const MCP_SINGLE_PARAMETER_RUN_ENV: &str = "FUNCTERM_MCP_SINGLE_PARAMETER_RUN";
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Settings {
-    pub(crate) daemon_service_name: String,
-    pub(crate) diagnostics_filter: String,
-    pub(crate) terminal_rows: u16,
-    pub(crate) terminal_cols: u16,
-    pub(crate) terminal_cell_width: core::num::NonZeroU16,
-    pub(crate) terminal_cell_height: core::num::NonZeroU16,
-    pub(crate) terminal_model_title: String,
-    pub(crate) shell_startup_timeout_seconds: f64,
-    pub(crate) shell_load_profile: bool,
-    pub(crate) benchmark: BenchmarkSettings,
-    pub(crate) shell_ignore_style: bool,
-    pub(crate) command_separate_output: bool,
-    pub(crate) output_token_encoding: String,
-    pub(crate) unix_normal_user: String,
+    pub(crate) daemon: DaemonSettings,
+    pub(crate) ipc: IpcSettings,
+    pub(crate) diagnostics: Diagnostics,
+    pub(crate) terminal: TerminalSettings,
+    pub(crate) shell: ShellSettings,
+    pub(crate) output: OutputSettings,
+    pub(crate) mcp: McpSettings,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Diagnostics {
+    pub(crate) filter: String,
+    pub(crate) processing_timing: bool,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct TerminalSettings {
+    rows: u16,
+    cols: u16,
+    cell_width: NonZeroU16,
+    cell_height: NonZeroU16,
+    pub(crate) initial_title: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct ShellSettings {
+    pub(crate) startup_timeout_seconds: f64,
+    pub(crate) load_profile: bool,
+    pub(crate) ignore_style: bool,
+    pub(crate) executables: Executables,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Executables {
     pub(crate) powershell: Vec<String>,
     pub(crate) bash: Vec<String>,
     pub(crate) nushell: Vec<String>,
@@ -34,86 +53,42 @@ pub(crate) struct Settings {
     pub(crate) cmd: Vec<String>,
     pub(crate) bun: Vec<String>,
     pub(crate) python: Vec<String>,
-    pub(crate) resource_alerts: ResourceAlertSettings,
-    pub(crate) ipc: IpcSettings,
-    pub(crate) mcp: McpSettings,
 }
 #[derive(Clone, Debug, Deserialize)]
-pub(crate) struct BenchmarkSettings {
-    pub(crate) processing_timing: bool,
+pub(crate) struct OutputSettings {
+    pub(crate) separate: bool,
+    pub(crate) token_encoding: String,
 }
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct McpSettings {
-    #[serde(flatten)]
-    pub(crate) wait_timeout: WaitTimeoutSettings,
-    pub(crate) single_parameter_run: bool,
-    pub(crate) http: HttpSettings,
-    pub(crate) new_tab: ToolDescription,
-    pub(crate) manual_write: ToolDescription,
-    pub(crate) run: ToolDescription,
-    pub(crate) script_run: ToolDescription,
-    pub(crate) view: ToolDescription,
-}
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct HttpSettings {
-    pub(crate) bind_address: core::net::SocketAddr,
-    pub(crate) path: String,
-    pub(crate) allowed_hosts: Vec<String>,
-    pub(crate) allowed_origins: Vec<String>,
-    pub(crate) max_request_body_bytes: usize,
-    pub(crate) fix_privilege: Option<FixPrivilege>,
-    pub(crate) output_mode: Option<OutputMode>,
-}
-impl HttpSettings {
-    fn validate(&self) -> Result<()> {
-        ensure!(
-            self.path.starts_with('/')
-                && !self
-                    .path
-                    .chars()
-                    .any(|character| matches!(character, '?' | '#' | '{' | '}' | '*')),
-            "mcp.http.path must be an absolute HTTP path without query, fragment, or route patterns"
-        );
-        ensure!(
-            self.max_request_body_bytes > 0,
-            "mcp.http.max_request_body_bytes must be positive"
-        );
-        Ok(())
-    }
-}
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(crate) struct ToolDescription {
-    #[serde(default)]
-    pub(crate) description: String,
-    #[serde(default)]
-    pub(crate) parameters: BTreeMap<String, String>,
-    #[serde(default)]
-    pub(crate) item_parameters: BTreeMap<String, String>,
+pub(crate) fn embedded<T>() -> Result<T>
+where
+    T: serde::de::DeserializeOwned,
+{
+    toml::from_str(SETTINGS).context("failed to parse embedded settings")
 }
 pub(crate) fn load() -> Result<Settings> {
-    let mut settings =
-        toml::from_str::<Settings>(SETTINGS).context("failed to parse embedded settings")?;
+    let mut settings = embedded::<Settings>()?;
     ensure!(
-        settings.terminal_rows > 0 && settings.terminal_cols > 0,
-        "terminal_rows and terminal_cols must be positive"
+        settings.terminal.rows > 0 && settings.terminal.cols > 0,
+        "terminal.rows and terminal.cols must be positive"
     );
-    crate::foundation::contract::validate_window_title(&settings.terminal_model_title)?;
+    crate::foundation::contract::validate_window_title(&settings.terminal.initial_title)?;
     settings.ipc.validate()?;
-    settings.resource_alerts.apply_environment()?;
+    settings.daemon.validate()?;
+    settings.daemon.resource_alerts.apply_environment()?;
     apply_parsed_override(
         "FUNCTERM_DIAGNOSTICS_FILTER",
-        &mut settings.diagnostics_filter,
+        &mut settings.diagnostics.filter,
     )?;
-    apply_parsed_override(DAEMON_SERVICE_NAME_ENV, &mut settings.daemon_service_name)?;
+    apply_parsed_override(DAEMON_SERVICE_NAME_ENV, &mut settings.daemon.service_name)?;
     let mcp = &mut settings.mcp;
     for (name, value) in [
         (
             "FUNCTERM_SHELL_LOAD_PROFILE",
-            &mut settings.shell_load_profile,
+            &mut settings.shell.load_profile,
         ),
         (
             "FUNCTERM_BENCHMARK_PROCESSING_TIMING",
-            &mut settings.benchmark.processing_timing,
+            &mut settings.diagnostics.processing_timing,
         ),
         (MCP_SINGLE_PARAMETER_RUN_ENV, &mut mcp.single_parameter_run),
     ] {
@@ -126,15 +101,19 @@ pub(crate) fn load() -> Result<Settings> {
     )?;
     mcp.wait_timeout.validate()?;
     mcp.http.validate()?;
-    apply_parsed_override("FUNCTERM_UNIX_NORMAL_USER", &mut settings.unix_normal_user)?;
+    apply_parsed_override(
+        "FUNCTERM_UNIX_NORMAL_USER",
+        &mut settings.daemon.unix_normal_user,
+    )?;
+    let executables = &mut settings.shell.executables;
     for (name, candidates) in [
-        ("FUNCTERM_POWERSHELL", &mut settings.powershell),
-        ("FUNCTERM_BASH", &mut settings.bash),
-        ("FUNCTERM_NUSHELL", &mut settings.nushell),
-        ("FUNCTERM_ZSH", &mut settings.zsh),
-        ("FUNCTERM_CMD", &mut settings.cmd),
-        ("FUNCTERM_BUN", &mut settings.bun),
-        ("FUNCTERM_PYTHON", &mut settings.python),
+        ("FUNCTERM_POWERSHELL", &mut executables.powershell),
+        ("FUNCTERM_BASH", &mut executables.bash),
+        ("FUNCTERM_NUSHELL", &mut executables.nushell),
+        ("FUNCTERM_ZSH", &mut executables.zsh),
+        ("FUNCTERM_CMD", &mut executables.cmd),
+        ("FUNCTERM_BUN", &mut executables.bun),
+        ("FUNCTERM_PYTHON", &mut executables.python),
     ] {
         apply_list_override(name, candidates);
     }
@@ -164,18 +143,18 @@ fn apply_list_override(name: &str, value: &mut Vec<String>) {
             .collect();
     }
 }
-impl Settings {
+impl TerminalSettings {
     pub(crate) fn pty_size(&self) -> Result<portable_pty::PtySize> {
         Ok(portable_pty::PtySize {
-            rows: self.terminal_rows,
-            cols: self.terminal_cols,
+            rows: self.rows,
+            cols: self.cols,
             pixel_width: self
-                .terminal_cols
-                .checked_mul(self.terminal_cell_width.get())
+                .cols
+                .checked_mul(self.cell_width.get())
                 .context("terminal width exceeds the PTY pixel range")?,
             pixel_height: self
-                .terminal_rows
-                .checked_mul(self.terminal_cell_height.get())
+                .rows
+                .checked_mul(self.cell_height.get())
                 .context("terminal height exceeds the PTY pixel range")?,
         })
     }
