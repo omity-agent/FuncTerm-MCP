@@ -4,10 +4,7 @@ use anyhow::{Context as _, Result};
 use std::path::Path;
 pub(super) fn startup(context: StartupContext<'_>) -> Result<DriverStartup> {
     let script = context.startup_directory.join("repl-bootstrap.ts");
-    fs_err::write(
-        &script,
-        bootstrap::script(&json_path(context.cwd)?, &json_path(context.ready_file)?),
-    )?;
+    fs_err::write(&script, bootstrap::script(&json_path(context.cwd)?))?;
     let host = context.startup_directory.join("stream-router.ts");
     fs_err::write(&host, bootstrap::host_script())?;
     Ok(DriverStartup {

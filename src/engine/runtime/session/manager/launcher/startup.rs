@@ -2,18 +2,17 @@ use super::ShellSession;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail, ensure};
 use core::time::Duration;
-use std::path::Path;
 pub(super) fn wait(
     session: &mut ShellSession,
-    ready_file: &Path,
     timeout: Duration,
     stopping: &tokio_util::sync::CancellationToken,
 ) -> Result<()> {
-    let events = session.workspace_events();
+    let hub = session.hub();
+    let events = &hub.changed;
     let screen = session.terminal();
     let child = session.startup_child();
-    super::process_watch::monitor_child(child, events.clone(), Arc::clone(&screen))?;
-    let waiting = events.wait(timeout, || {
+    super::process_watch::monitor_child(child, Arc::clone(events), Arc::clone(&screen))?;
+    let waiting = crate::runtime::session::observation::wait_until(events, timeout, || {
         if let Some(status) = child
             .try_wait()
             .context("failed to inspect shell startup")?
@@ -23,7 +22,7 @@ pub(super) fn wait(
                 screen.contents().text.trim()
             );
         }
-        let published = ready_file.try_exists()?;
+        let published = hub.ready();
         ensure!(
             !screen.closed_during_startup()?,
             "shell terminal closed during startup; screen: {}",

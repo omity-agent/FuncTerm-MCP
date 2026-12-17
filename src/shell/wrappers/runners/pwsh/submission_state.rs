@@ -1,6 +1,4 @@
-use crate::foundation::contract::{
-    COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, HELPER_EXECUTABLE_ENV,
-};
+use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
 pub(super) fn source() -> String {
     format!(
         r#"public sealed class FuncTermNativeWrite : ArgumentTransformationAttribute {{
@@ -15,13 +13,13 @@ public sealed class FuncTermSubmission {{
     readonly Runspace runspace;
     readonly PSHost host;
     readonly EngineIntrinsics engine;
-    readonly string[] protectedNames;
-    readonly FuncTermHelper helper;
+    readonly Dictionary<string,string> environment;
+    readonly FuncTermChannel channel = new FuncTermChannel();
+    bool ready;
     readonly MethodInfo runningPipeline, setHost, resetHost;
     readonly PropertyInfo availability;
     readonly Stopwatch timer = new Stopwatch();
     readonly FuncTermNativeWrite nativeWrite = new FuncTermNativeWrite();
-    FuncTermEnvironment environment;
     FuncTermOutputCapture capture;
     Pipeline execution;
     PSVariable nativeVariable;
@@ -31,9 +29,7 @@ public sealed class FuncTermSubmission {{
         this.runspace = runspace;
         this.host = host;
         this.engine = engine;
-        this.protectedNames = protectedNames;
-        helper = new FuncTermHelper(Environment.GetEnvironmentVariable("{HELPER_EXECUTABLE_ENV}"),
-            Environment.GetEnvironmentVariable("FUNCTERM_SESSION_ROOT"));
+        environment = protectedNames.ToDictionary(name => name, name => Environment.GetEnvironmentVariable(name));
         runningPipeline = runspace.GetType().GetMethod("GetCurrentlyRunningPipeline", PrivateInstance);
         setHost = host.GetType().GetMethod("SetHostRef", PrivateInstance);
         resetHost = host.GetType().GetMethod("RevertHostRef", PrivateInstance);
@@ -41,21 +37,35 @@ public sealed class FuncTermSubmission {{
         if (runningPipeline == null || setHost == null || resetHost == null || availability == null)
             throw new InvalidOperationException("PowerShell host does not expose submission lifecycle hooks");
         runspace.AvailabilityChanged += BeginExecution;
-        FuncTermEnvironment.EnsureShims();
+        EnsureShims();
     }}
-    public string Claim() {{ return helper.Claim(); }}
-    public string Accept(string id, string path, bool separateOutput) {{
-        var source = File.ReadAllText(Path.Combine(path, "{COMMAND_FILE}"), System.Text.Encoding.UTF8);
+    static void EnsureShims() {{
+        var shim = Environment.GetEnvironmentVariable("FUNCTERM_SHIM_DIR");
+        if (string.IsNullOrEmpty(shim)) throw new InvalidOperationException("Missing shell shim directory");
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        var entries = path.Split(Path.PathSeparator).Where(entry => !string.Equals(entry, shim, comparison));
+        Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, entries.Prepend(shim)));
+    }}
+    public string Accept() {{
+        if (!ready) {{
+            channel.Exchange(new {{ action = "Ready" }});
+            ready = true;
+        }}
+        var receipt = channel.Exchange(new {{ action = "Claim" }});
+        var id = receipt.GetProperty("command_id").GetString();
+        var path = receipt.GetProperty("directory").GetString();
+        var separateOutput = receipt.GetProperty("separate_output").GetBoolean();
+        var source = receipt.GetProperty("source").GetString();
         commandId = id;
         directory = path;
         separate = separateOutput;
         hostAttached = failed = false;
-        environment = new FuncTermEnvironment(protectedNames);
         previousId = Environment.GetEnvironmentVariable("{COMMAND_ID_ENV}");
         previousDirectory = Environment.GetEnvironmentVariable("{COMMAND_DIRECTORY_ENV}");
         Environment.SetEnvironmentVariable("{COMMAND_ID_ENV}", id);
         Environment.SetEnvironmentVariable("{COMMAND_DIRECTORY_ENV}", path);
-        FuncTermEnvironment.EnsureShims();
+        EnsureShims();
         nativeVariable = engine.SessionState.PSVariable.Get("global:LASTEXITCODE");
         createdNativeVariable = nativeVariable == null;
         if (createdNativeVariable) {{
@@ -64,7 +74,7 @@ public sealed class FuncTermSubmission {{
         }}
         nativeVariable.Attributes.Add(nativeWrite);
         nativeWrite.Written = false;
-        helper.Invoke("internal-write-start", "--command-id", id, "--directory", path);
+        Console.Write(receipt.GetProperty("start").GetString());
         timer.Restart();
         CurrentPipeline().StateChanged += ReleaseInput;
         if (string.IsNullOrWhiteSpace(source)) Complete(0, false);
@@ -150,13 +160,11 @@ public sealed class FuncTermSubmission {{
             Console.Error.Write(File.ReadAllText(capture.Stderr));
             capture = null;
         }}
-        environment.Restore();
-        FuncTermEnvironment.EnsureShims();
+        foreach (var pair in environment) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+        EnsureShims();
         var elapsed = timer.Elapsed.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) + "ms";
-        helper.Invoke("internal-write-done", "--command-id", commandId,
-            "--exit-code", exitCode.ToString(CultureInfo.InvariantCulture), "--time-consumption", elapsed,
-            "--cwd", engine.SessionState.Path.CurrentFileSystemLocation.ProviderPath, "--directory", directory,
-            "--session-exit", sessionExit ? "true" : "false");
+        channel.Exchange(new {{ action = "Finish", id = commandId, code = exitCode, elapsed,
+            cwd = engine.SessionState.Path.CurrentFileSystemLocation.ProviderPath, exit = sessionExit }});
         Environment.SetEnvironmentVariable("{COMMAND_ID_ENV}", previousId);
         Environment.SetEnvironmentVariable("{COMMAND_DIRECTORY_ENV}", previousDirectory);
         commandId = null;

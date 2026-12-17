@@ -6,15 +6,15 @@ use anyhow::{Result, ensure};
 use std::path::PathBuf;
 #[derive(Clone, Copy)]
 pub(super) enum Completion<'report> {
-    Reported(&'report CommandReport<String>),
+    Reported(&'report CommandReport),
     Exited(i32),
     Closed,
     Failed,
 }
 impl ManagedCommand {
-    pub(super) fn interruption_report(&self, cwd: String) -> Result<CommandReport<String>> {
+    pub(super) fn interruption_report(&self, cwd: String) -> Result<CommandReport> {
         ensure!(
-            self.state.blocking_lock().input.interrupted(),
+            self.state.blocking_lock().interrupted,
             "shell returned to its prompt without publishing command completion"
         );
         Ok(CommandReport {
@@ -54,23 +54,17 @@ impl ManagedCommand {
         } else {
             self.capture.cancel()?
         };
-        let on_shutdown;
         let report = match completion {
             Completion::Reported(report) => Some(report),
             Completion::Failed => None,
-            Completion::Exited(_) | Completion::Closed => {
-                on_shutdown = self.read_completion()?;
-                on_shutdown.as_ref()
-            }
+            Completion::Exited(_) | Completion::Closed => self.record.report.get(),
         };
         let mut view = self.snapshot(&mut state, title, report, true)?;
         let reason = if let Some(result) = report {
             update_cwd(PathBuf::from(&result.cwd));
-            state.input.normalize(&mut view);
             EndReason::CommandEnded
         } else if let Completion::Exited(exit_code) = completion {
             view.command.exit_code = Some(exit_code);
-            state.input.normalize(&mut view);
             EndReason::CommandEnded
         } else {
             view.command.exit_code = Some(1_i32);
@@ -85,6 +79,12 @@ impl ManagedCommand {
             view.note = command_note(&view.command.output, note);
             reason
         };
+        if state.interrupted
+            && matches!(reason, EndReason::CommandEnded)
+            && view.command.exit_code.is_some_and(|code| code != 0_i32)
+        {
+            view.command.exit_code = Some(130_i32);
+        }
         view.command.finished = true;
         let settled = self
             .outcome
@@ -100,15 +100,5 @@ impl ManagedCommand {
         if self.outcome.set(Err(format!("{error:#}"))).is_ok() {
             self.settled.notify(usize::MAX);
         }
-    }
-    pub(super) fn read_completion(&self) -> Result<Option<CommandReport<String>>> {
-        let report = CommandReport::read(&self.record.directory)?;
-        if let Some(record) = report.as_ref() {
-            ensure!(
-                record.command_id == self.id(),
-                "shell reported completion for a different command"
-            );
-        }
-        Ok(report)
     }
 }

@@ -98,7 +98,7 @@ fn wait_for_startup_file(
     launcher: &mut std::process::Child,
     timeout: Duration,
 ) -> Result<()> {
-    if crate::runtime::session::wait_for_path(path, timeout)? {
+    if wait_for_path(path, timeout)? {
         return read_startup_file(path);
     }
     if let Some(status) = launcher
@@ -120,4 +120,39 @@ fn read_startup_file(path: &std::path::Path) -> Result<()> {
         }
         StartupReply::Failed { message } => bail!(message),
     }
+}
+fn wait_for_path(path: &std::path::Path, limit: Duration) -> Result<bool> {
+    use notify::{RecursiveMode, Watcher as _};
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    if path.try_exists()? {
+        return Ok(true);
+    }
+    if limit.is_zero() {
+        return Ok(false);
+    }
+    let parent = path.parent().context("startup report has no parent")?;
+    fs_err::create_dir_all(parent)?;
+    let (sender, changes) = channel();
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if sender.send(event).is_err() {
+            tracing::debug!("startup report watch ended");
+        }
+    })?;
+    watcher.watch(parent, RecursiveMode::NonRecursive)?;
+    let started = std::time::Instant::now();
+    while !path.try_exists()? {
+        let Some(remaining) = limit.checked_sub(started.elapsed()) else {
+            return Ok(false);
+        };
+        match crate::runtime::protocol::time_consumption::exclude(|| {
+            changes.recv_timeout(remaining)
+        })? {
+            Ok(event) => {
+                event.context("startup report watch failed")?;
+            }
+            Err(RecvTimeoutError::Timeout) => return Ok(path.try_exists()?),
+            Err(RecvTimeoutError::Disconnected) => bail!("startup report watch disconnected"),
+        }
+    }
+    Ok(true)
 }

@@ -2,9 +2,6 @@ use anyhow::{Context as _, Result};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
-pub(crate) fn write_once(destination: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
-    publish_once(destination, |file| file.write_all(contents.as_ref()))
-}
 #[cfg(windows)]
 pub(crate) fn copy_once(source: &Path, destination: &Path) -> Result<()> {
     if destination.try_exists()? {
@@ -25,6 +22,7 @@ pub(crate) fn write_replace(destination: &Path, contents: impl AsRef<[u8]>) -> R
     })?;
     Ok(())
 }
+#[cfg(windows)]
 fn publish_once(
     destination: &Path,
     operation: impl FnOnce(&mut NamedTempFile) -> std::io::Result<()>,

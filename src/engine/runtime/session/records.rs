@@ -1,8 +1,6 @@
-use super::observation::PathEvents;
-use crate::foundation::contract::{CommandReport, RELEASED_FILE, STDERR_FILE, STDOUT_FILE};
+use crate::foundation::contract::{CommandReport, STDERR_FILE, STDOUT_FILE};
 use crate::runtime::protocol::{CommandOutput, CommandSnapshot, CommandView};
-use crate::shell::ShellChoice;
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use core::time::Duration;
 use fs_err as fs;
 use std::path::{Path, PathBuf};
@@ -10,21 +8,25 @@ pub(super) struct CommandRecord {
     pub(super) directory: PathBuf,
     pub(super) stdout: PathBuf,
     pub(super) stderr: PathBuf,
-    pub(super) source: PathBuf,
-    pub(super) released: PathBuf,
+    marker: String,
+    pub(super) id: String,
+    pub(super) report: std::sync::OnceLock<CommandReport>,
+    pub(super) released: tokio_util::sync::CancellationToken,
 }
 pub(super) fn create_record(
     command_root: &Path,
-    command_id: &str,
-    choice: ShellChoice,
+    command_id: String,
+    marker: &str,
 ) -> Result<CommandRecord> {
-    let command_dir = command_root.join(command_id);
+    let command_dir = command_root.join(&command_id);
     fs::create_dir(&command_dir)?;
     Ok(CommandRecord {
         stdout: command_dir.join(STDOUT_FILE),
         stderr: command_dir.join(STDERR_FILE),
-        source: command_dir.join(choice.source_file()),
-        released: command_dir.join(RELEASED_FILE),
+        marker: marker.to_owned(),
+        id: command_id,
+        report: std::sync::OnceLock::new(),
+        released: tokio_util::sync::CancellationToken::new(),
         directory: command_dir,
     })
 }
@@ -33,7 +35,7 @@ pub(super) fn command_snapshot(
     title: String,
     output: CommandOutput,
     total_output_tokens: usize,
-    report: Option<&CommandReport<String>>,
+    report: Option<&CommandReport>,
 ) -> CommandSnapshot {
     let exit_code = report.map(|result| result.outcome.exit_code());
     let time_consumption = report.map_or(observed_time_consumption, |result| {
@@ -85,17 +87,7 @@ pub(super) fn command_note(output: &CommandOutput, extra: &str) -> String {
     lines.join("\n")
 }
 impl CommandRecord {
-    pub(super) async fn wait_released(&self, events: &PathEvents) -> Result<()> {
-        events
-            .wait(Duration::MAX, || {
-                self.released.try_exists().with_context(|| {
-                    format!(
-                        "failed to inspect command release {}",
-                        self.released.display()
-                    )
-                })
-            })
-            .await?;
-        Ok(())
+    pub(super) fn fence(&self, phase: &str) -> String {
+        format!("\x1b]9999;{};{phase};{}\x1b\\", self.marker, self.id)
     }
 }

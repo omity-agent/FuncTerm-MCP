@@ -63,32 +63,12 @@ if (Microsoft.PowerShell.Utility\Get-Variable PSStyle -ErrorAction SilentlyConti
         ""
     };
     let prompt = if context.ignore_shell_style {
-        format!(
-            "function prompt {{
-    if (-not $script:readyWritten_@VAR_SUFFIX@) {{
-        [IO.File]::WriteAllText({}, '')
-        $script:readyWritten_@VAR_SUFFIX@ = $true
-    }}
-    'PS> '
-}}",
-            quote::powershell_path(context.ready_file)?
-        )
+        "function prompt { 'PS> ' }"
     } else {
-        format!(
-            r"$script:originalPrompt_@VAR_SUFFIX@ = (Microsoft.PowerShell.Core\Get-Command prompt -CommandType Function).ScriptBlock
-function prompt {{
-    $promptText_@VAR_SUFFIX@ = & $script:originalPrompt_@VAR_SUFFIX@
-    if (-not $script:readyWritten_@VAR_SUFFIX@) {{
-        [IO.File]::WriteAllText({}, '')
-        $script:readyWritten_@VAR_SUFFIX@ = $true
-    }}
-    $promptText_@VAR_SUFFIX@
-}}",
-            quote::powershell_path(context.ready_file)?
-        )
+        ""
     };
     let initialization = format!(
-        "{REQUIRE_CORE}\n{SET_CULTURE}\n{profiles}\n{}\n$env:{CURRENT_SHELL_ENV} = 'powershell'\n{}\n{}\nMicrosoft.PowerShell.Management\\Set-Location -LiteralPath {}\n$script:readyWritten_@VAR_SUFFIX@ = $false\n{}",
+        "{REQUIRE_CORE}\n{SET_CULTURE}\n{profiles}\n{}\n$env:{CURRENT_SHELL_ENV} = 'powershell'\n{}\n{}\nMicrosoft.PowerShell.Management\\Set-Location -LiteralPath {}\n{}",
         startup_environment(crate::shell::ShellChoice::PowerShell, context.environment)?,
         powershell_wrapper(),
         style,

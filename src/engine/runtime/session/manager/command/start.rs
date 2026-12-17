@@ -13,7 +13,6 @@ impl TabOperation {
     ) -> Result<Arc<ManagedCommand>> {
         let session = self.live_session()?;
         session.ensure_idle(self.id())?;
-        session.refresh_route()?;
         let frame = session.dispatch_frame(self.id())?;
         let choice = frame.choice;
         if separate_output && !choice.supports_separated_output() {
@@ -22,12 +21,11 @@ impl TabOperation {
             )
             .into());
         }
-        let record = create_record(session.command_root(), &command_id, choice)?;
+        let record = create_record(session.command_root(), command_id, &session.hub().marker)?;
         let capture = session
-            .capture_command(&command_id, frame, separate_output)
+            .capture_command(&record.id, frame, separate_output)
             .inspect_err(|_error| discard_record(&record))?;
         let managed = Arc::new(ManagedCommand::new(
-            command_id,
             frame,
             record,
             capture,
@@ -37,9 +35,8 @@ impl TabOperation {
         session.reserve(Arc::clone(&managed));
         if let Err(error) = session.write_invocation(
             frame,
-            managed.id(),
             command_text,
-            managed.record(),
+            Arc::clone(&managed.record),
             separate_output,
         ) {
             if let Err(cleanup) = self.end_session(&session, SessionEnd::Failed) {
@@ -51,12 +48,7 @@ impl TabOperation {
             }
             return Err(error);
         }
-        self.supervise(
-            session.terminal(),
-            session.workspace_events(),
-            session.tab_root().to_path_buf(),
-            Arc::clone(&managed),
-        );
+        self.supervise(session.terminal(), session.hub(), Arc::clone(&managed));
         Ok(managed)
     }
 }

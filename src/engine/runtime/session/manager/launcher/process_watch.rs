@@ -1,7 +1,7 @@
-use crate::runtime::session::observation::PathEvents;
 use crate::runtime::session::terminal::Terminal;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail};
+use event_listener::Event;
 use portable_pty::Child;
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, OwnedHandle};
@@ -13,7 +13,7 @@ use windows::Win32::{
 };
 pub(super) fn monitor_child(
     child: &(dyn Child + Send + Sync),
-    events: PathEvents,
+    events: Arc<Event>,
     screen: Arc<Terminal>,
 ) -> Result<()> {
     let process = observe_process(child)?;
@@ -27,7 +27,7 @@ pub(super) fn monitor_child(
                     screen.process_failed(format!("shell process monitor failed: {error:#}"));
                 }
             }
-            events.notify();
+            events.notify(usize::MAX);
         });
     spawn_result.context("failed to start shell process monitor")?;
     Ok(())

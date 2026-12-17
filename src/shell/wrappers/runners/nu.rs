@@ -1,7 +1,5 @@
 use super::super::variables;
-use crate::foundation::contract::{
-    COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, DISPATCH_FILE, NUSHELL_SUBMISSION_FILE,
-};
+use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, NUSHELL_SUBMISSION_FILE};
 pub(in crate::shell) fn wrapper() -> String {
     let protected = variables::nushell_protected_environment_names();
     format!("let protected_environment_@VAR_SUFFIX@ = ($env | select --optional {protected})
@@ -14,9 +12,7 @@ def --wrapped functerm_helper [...arguments_@VAR_SUFFIX@] {{
     $result_@VAR_SUFFIX@.stdout
 }}
 def --env functerm_begin [] {{
-    let dispatch_@VAR_SUFFIX@ = $env.FUNCTERM_FRAME_STATE | path join '{DISPATCH_FILE}'
-    if not ($dispatch_@VAR_SUFFIX@ | path exists) {{ return }}
-    let receipt_@VAR_SUFFIX@ = functerm_helper internal-claim-command --session-root $env.FUNCTERM_SESSION_ROOT --shell nu | from json
+    let receipt_@VAR_SUFFIX@ = functerm_helper internal-claim-command | from json
     let directory_@VAR_SUFFIX@ = $receipt_@VAR_SUFFIX@.directory | path expand
     {{
         id: $receipt_@VAR_SUFFIX@.command_id, directory: $directory_@VAR_SUFFIX@,
@@ -27,8 +23,7 @@ def --env functerm_begin [] {{
     $env.{COMMAND_DIRECTORY_ENV} = $directory_@VAR_SUFFIX@
     ensure_nushell_shims
     cd $receipt_@VAR_SUFFIX@.working_directory
-    functerm_helper internal-write-start --command-id $receipt_@VAR_SUFFIX@.command_id --directory $directory_@VAR_SUFFIX@ | ignore
-    cp --force ($directory_@VAR_SUFFIX@ | path join '{COMMAND_FILE}') ($directory_@VAR_SUFFIX@ | path join '{NUSHELL_SUBMISSION_FILE}')
+    $receipt_@VAR_SUFFIX@.source | save --force --raw ($directory_@VAR_SUFFIX@ | path join '{NUSHELL_SUBMISSION_FILE}')
 }}
 def --env functerm_finish [requested_exit_@VAR_SUFFIX@: int = -1] {{
     let status_@VAR_SUFFIX@ = $env.LAST_EXIT_CODE? | default 0

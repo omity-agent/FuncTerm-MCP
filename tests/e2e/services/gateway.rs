@@ -1,5 +1,7 @@
 #[path = "mcp/wire/coexistence.rs"]
 mod coexistence;
+#[path = "mcp/presentation/detection.rs"]
+mod detection;
 #[path = "mcp/execution.rs"]
 mod execution;
 #[path = "mcp/presentation/graphics_roundtrip.rs"]

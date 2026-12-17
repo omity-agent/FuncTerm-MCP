@@ -4,13 +4,11 @@ use super::super::{
 };
 use super::{ManagedCommand, completion::Completion};
 use crate::foundation::contract::CommandReport;
-use crate::runtime::session::observation::PathEvents;
+use crate::runtime::session::control::Hub;
 use crate::runtime::session::terminal::{ShellPrompt, Terminal};
-use crate::shell::frame::ShellRoute;
 use alloc::sync::Arc;
 use anyhow::Result;
 use core::time::Duration;
-use std::path::Path;
 #[derive(Clone, Copy)]
 pub(in crate::engine::runtime::session::manager) enum SessionEnd {
     Closed,
@@ -20,32 +18,32 @@ pub(in crate::engine::runtime::session::manager) enum SessionEnd {
 pub(super) async fn wait_for_resumption(
     command: &ManagedCommand,
     terminal: &Terminal,
-    events: &PathEvents,
-    tab_root: &Path,
+    hub: &Hub,
 ) -> Result<Option<Arc<ShellPrompt>>> {
-    let published = events.wait(Duration::MAX, || {
-        let route = ShellRoute::read(tab_root)?;
-        Ok(route.frame != command.frame && route.continuation.is_none())
-    });
+    let published =
+        crate::runtime::session::observation::wait_until(&hub.changed, Duration::MAX, || {
+            let route = hub.route();
+            Ok(route.frame != command.frame && route.continuation.is_none())
+        });
     tokio::select! {
         biased;
         ready = published => {
             ready?;
             Ok(None)
         }
-        prompted = parent_prompt(command, terminal, tab_root) => prompted.map(Some),
+        prompted = parent_prompt(command, terminal, hub) => prompted.map(Some),
     }
 }
 async fn parent_prompt(
     command: &ManagedCommand,
     terminal: &Terminal,
-    tab_root: &Path,
+    hub: &Hub,
 ) -> Result<Arc<ShellPrompt>> {
     let mut after = command.registered_at();
     loop {
         let prompt = terminal.wait_for_prompt_after(after).await?;
         after = prompt.observed_at;
-        let route = ShellRoute::read(tab_root)?;
+        let route = hub.route();
         if route.frame != command.frame
             && route.frame.id() == prompt.frame_id
             && route.continuation.is_some()
@@ -95,13 +93,12 @@ impl TabOperation {
         &mut self,
         session: &ShellSession,
         command: &ManagedCommand,
-        mut report: CommandReport<String>,
+        mut report: CommandReport,
     ) -> Result<()> {
-        session.refresh_route()?;
         let exits_shell = report.outcome.exits_shell();
         if exits_shell && !command.frame.is_root() {
             report.cwd = crate::foundation::filesystem::path_text(
-                &session.handoff_cwd(),
+                &session.cwd(),
                 "restored shell working directory",
             )?;
         }

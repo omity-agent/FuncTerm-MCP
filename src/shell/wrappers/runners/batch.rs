@@ -1,18 +1,16 @@
 use super::super::{VariableNamespace, variables};
 use crate::foundation::contract::{
-    CLAIM_RECEIPT_FILE, COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, COMMAND_SCRIPT_FILE,
-    HELPER_EXECUTABLE_ENV, STDERR_FILE, STDOUT_FILE,
+    COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, COMMAND_SCRIPT_FILE, HELPER_EXECUTABLE_ENV, STDERR_FILE,
+    STDOUT_FILE,
 };
 pub(in crate::shell) fn cmd_dispatcher() -> String {
     VariableNamespace::new().render(&format!(r#"@echo off
 set "previous_status_@VAR_SUFFIX@=%ERRORLEVEL%"
-set "receipt_file_@VAR_SUFFIX@=%FUNCTERM_FRAME_STATE%\{CLAIM_RECEIPT_FILE}"
-"%{HELPER_EXECUTABLE_ENV}%" internal-claim-command --session-root "%FUNCTERM_SESSION_ROOT%" --shell cmd > "%receipt_file_@VAR_SUFFIX@%" || exit /b 1
 set "command_id_@VAR_SUFFIX@="
 set "directory_@VAR_SUFFIX@="
 set "working_directory_@VAR_SUFFIX@="
 set "separate_output_@VAR_SUFFIX@="
-for /f "usebackq delims=" %%r in ("%receipt_file_@VAR_SUFFIX@%") do (
+for /f "delims=" %%r in ('""%{HELPER_EXECUTABLE_ENV}%" internal-claim-command"') do (
     if not defined command_id_@VAR_SUFFIX@ (
         set "command_id_@VAR_SUFFIX@=%%r"
     ) else if not defined directory_@VAR_SUFFIX@ (
@@ -48,12 +46,6 @@ set "previous_command_directory_@VAR_SUFFIX@=%{COMMAND_DIRECTORY_ENV}%"
 set "{COMMAND_ID_ENV}=%command_id_@VAR_SUFFIX@%"
 set "{COMMAND_DIRECTORY_ENV}=%directory_@VAR_SUFFIX@%"
 cd /d "%working_directory_@VAR_SUFFIX@%"
-if errorlevel 1 (
-    call :publish_done 1
-    call :restore_command_environment
-    exit /b 1
-)
-call :prepend_functerm_paths
 if errorlevel 1 (
     call :publish_done 1
     call :restore_command_environment
@@ -99,8 +91,6 @@ call :restore_command_environment
 if "%shell_exit_@VAR_SUFFIX@%"=="true" exit %exit_code_@VAR_SUFFIX@%
 exit /b %exit_code_@VAR_SUFFIX@%
 :capture_user_state
-call :publish_start
-if errorlevel 1 exit /b 1
 "%FUNCTERM_REAL_CMD%" /D /Q /C exit %~3
 call "%~2\{COMMAND_SCRIPT_FILE}"
 > "%~dp0exit_code_file_@VAR_SUFFIX@.txt" echo %ERRORLEVEL%
@@ -123,13 +113,6 @@ if "%{HELPER_EXECUTABLE_ENV}%"=="" (
     exit /b 1
 )
 "%{HELPER_EXECUTABLE_ENV}%" internal-write-done --command-id "%command_id_@VAR_SUFFIX@%" --exit-code "%~1" --session-exit %shell_exit_@VAR_SUFFIX@% --cwd "%CD:\=/%" --directory "%directory_@VAR_SUFFIX@%"
-exit /b %ERRORLEVEL%
-:publish_start
-if "%{HELPER_EXECUTABLE_ENV}%"=="" (
-    echo {HELPER_EXECUTABLE_ENV} is not set 1>&2
-    exit /b 1
-)
-"%{HELPER_EXECUTABLE_ENV}%" internal-write-start --command-id "%command_id_@VAR_SUFFIX@%" --directory "%directory_@VAR_SUFFIX@%"
 exit /b %ERRORLEVEL%
 :restore_command_environment
 if defined had_previous_command_id_@VAR_SUFFIX@ (

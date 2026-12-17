@@ -10,7 +10,6 @@ mod wrappers;
 pub(crate) use crate::foundation::environment::ShellStartup;
 use alloc::borrow::Cow;
 use anyhow::{Context as _, Result};
-pub(crate) use drivers::DispatchWake;
 pub(crate) use executable::ShellChoice;
 use std::path::Path;
 impl ShellChoice {
@@ -29,25 +28,11 @@ impl ShellChoice {
             identity,
         )
     }
-    pub(crate) fn dispatch_wakeup(self, directory: &Path) -> Result<DispatchWake> {
+    pub(crate) fn dispatch_wakeup(self, directory: &Path) -> Result<Option<String>> {
         drivers::dispatch_wakeup(self, directory)
     }
     pub(crate) const fn supports_separated_output(self) -> bool {
         !matches!(self, Self::NuShell)
-    }
-    pub(crate) const fn source_file(self) -> &'static str {
-        match self {
-            Self::Cmd => crate::foundation::contract::COMMAND_SCRIPT_FILE,
-            Self::PowerShell
-            | Self::Bash
-            | Self::NuShell
-            | Self::Zsh
-            | Self::Bun
-            | Self::Python => crate::foundation::contract::COMMAND_FILE,
-        }
-    }
-    pub(crate) fn prepare_command(self, directory: &Path) -> Result<()> {
-        drivers::prepare_command(self, directory)
     }
     pub(crate) fn keyboard_bytes(self, bytes: &[u8]) -> Cow<'_, [u8]> {
         drivers::keyboard_bytes(self, bytes)

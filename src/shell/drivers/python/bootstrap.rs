@@ -1,12 +1,11 @@
 use super::StartupContext;
 use crate::foundation::contract::{
-    COMMAND_DIRECTORY_ENV, COMMAND_FILE, COMMAND_ID_ENV, HELPER_EXECUTABLE_ENV, STDERR_FILE,
-    STDOUT_FILE,
+    COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, STDERR_FILE, STDOUT_FILE,
 };
 use anyhow::{Context as _, Result};
 pub(super) fn script(context: StartupContext<'_>) -> Result<String> {
     let cwd = python_string(context.cwd)?;
-    let ready = python_string(context.ready_file)?;
+    let channel = super::channel::SOURCE;
     let profile = if context.load_profile {
         r#"startup_file_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("PYTHONSTARTUP")
 if startup_file_@VAR_SUFFIX@:
@@ -34,7 +33,6 @@ import contextlib as contextlib_@VAR_SUFFIX@
 import json as json_@VAR_SUFFIX@
 import os as os_@VAR_SUFFIX@
 import pathlib as pathlib_@VAR_SUFFIX@
-import subprocess as subprocess_@VAR_SUFFIX@
 import sys as sys_@VAR_SUFFIX@
 import time as time_@VAR_SUFFIX@
 {profile}{protected_environment}{style}
@@ -51,12 +49,7 @@ def sync_handles_@VAR_SUFFIX@():
         for descriptor_@VAR_SUFFIX@, standard_@VAR_SUFFIX@ in [(1, -11), (2, -12)]:
             if not set_std_handle_@VAR_SUFFIX@(standard_@VAR_SUFFIX@, msvcrt_@VAR_SUFFIX@.get_osfhandle(descriptor_@VAR_SUFFIX@)):
                 raise ctypes_@VAR_SUFFIX@.WinError(ctypes_@VAR_SUFFIX@.get_last_error())
-def helper_@VAR_SUFFIX@(*arguments_@VAR_SUFFIX@, capture=False):
-    helper_executable_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ["{HELPER_EXECUTABLE_ENV}"]
-    return subprocess_@VAR_SUFFIX@.run(
-        [helper_executable_@VAR_SUFFIX@, *arguments_@VAR_SUFFIX@], check=True,
-        capture_output=capture, text=capture, encoding="utf-8" if capture else None,
-    ).stdout
+{channel}
 def prepend_shim_@VAR_SUFFIX@():
     shim_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ["FUNCTERM_SHIM_DIR"]
     path_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("PATH", "")
@@ -84,14 +77,10 @@ def redirect_output_@VAR_SUFFIX@(stdout_file_@VAR_SUFFIX@, stderr_file_@VAR_SUFF
         sync_handles_@VAR_SUFFIX@()
         os_@VAR_SUFFIX@.close(saved_stdout_@VAR_SUFFIX@)
         os_@VAR_SUFFIX@.close(saved_stderr_@VAR_SUFFIX@)
-def _functerm_dispatch():
-    receipt_@VAR_SUFFIX@ = json_@VAR_SUFFIX@.loads(helper_@VAR_SUFFIX@(
-        "internal-claim-command", "--session-root",
-        os_@VAR_SUFFIX@.environ["FUNCTERM_SESSION_ROOT"], "--shell", "python", capture=True,
-    ))
+def dispatch_@VAR_SUFFIX@(receipt_@VAR_SUFFIX@):
     command_id_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@["command_id"]
     directory_@VAR_SUFFIX@ = pathlib_@VAR_SUFFIX@.Path(receipt_@VAR_SUFFIX@["directory"])
-    source_@VAR_SUFFIX@ = (directory_@VAR_SUFFIX@ / "{COMMAND_FILE}").read_text(encoding="utf-8")
+    source_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@["source"]
     working_directory_@VAR_SUFFIX@ = receipt_@VAR_SUFFIX@["working_directory"]
     stdout_file_@VAR_SUFFIX@ = directory_@VAR_SUFFIX@ / "{STDOUT_FILE}"
     stderr_file_@VAR_SUFFIX@ = directory_@VAR_SUFFIX@ / "{STDERR_FILE}"
@@ -110,7 +99,7 @@ def _functerm_dispatch():
     try:
         prepend_shim_@VAR_SUFFIX@()
         os_@VAR_SUFFIX@.chdir(working_directory_@VAR_SUFFIX@)
-        helper_@VAR_SUFFIX@("internal-write-start", "--command-id", command_id_@VAR_SUFFIX@, "--directory", str(directory_@VAR_SUFFIX@))
+        emit_@VAR_SUFFIX@(receipt_@VAR_SUFFIX@["start"])
         with contextlib_@VAR_SUFFIX@.ExitStack() as output_context_@VAR_SUFFIX@:
             if receipt_@VAR_SUFFIX@["separate_output"]:
                 output_context_@VAR_SUFFIX@.enter_context(redirect_output_@VAR_SUFFIX@(stdout_file_@VAR_SUFFIX@, stderr_file_@VAR_SUFFIX@))
@@ -136,16 +125,11 @@ def _functerm_dispatch():
         os_@VAR_SUFFIX@.environ.update(protected_environment_@VAR_SUFFIX@)
         prepend_shim_@VAR_SUFFIX@()
         elapsed_@VAR_SUFFIX@ = max(1, round((time_@VAR_SUFFIX@.perf_counter() - started_@VAR_SUFFIX@) * 1000))
-        helper_@VAR_SUFFIX@(
-            "internal-write-done",
-            "--command-id", command_id_@VAR_SUFFIX@,
-            "--exit-code", str(exit_code_@VAR_SUFFIX@),
-            "--session-exit", "true" if session_exit_@VAR_SUFFIX@ else "false",
-            "--time-consumption", f"{{elapsed_@VAR_SUFFIX@}}ms",
-            "--cwd", os_@VAR_SUFFIX@.getcwd(),
-            "--directory", str(directory_@VAR_SUFFIX@),
-            *(["--replay-output"] if receipt_@VAR_SUFFIX@["separate_output"] else []),
-        )
+        if receipt_@VAR_SUFFIX@["separate_output"]:
+            for stream_@VAR_SUFFIX@ in (stdout_file_@VAR_SUFFIX@, stderr_file_@VAR_SUFFIX@):
+                with stream_@VAR_SUFFIX@.open("rb") as replay_@VAR_SUFFIX@:
+                    shutil_@VAR_SUFFIX@.copyfileobj(replay_@VAR_SUFFIX@, sys_@VAR_SUFFIX@.stdout.buffer)
+        exchange_@VAR_SUFFIX@(action="Finish", id=command_id_@VAR_SUFFIX@, code=exit_code_@VAR_SUFFIX@, exit=session_exit_@VAR_SUFFIX@, elapsed=f"{{elapsed_@VAR_SUFFIX@}}ms", cwd=os_@VAR_SUFFIX@.getcwd())
         if previous_id_@VAR_SUFFIX@ is None:
             os_@VAR_SUFFIX@.environ.pop("{COMMAND_ID_ENV}", None)
         else:
@@ -158,17 +142,10 @@ def _functerm_dispatch():
         sys_@VAR_SUFFIX@.stdout.flush()
         sys_@VAR_SUFFIX@.stderr.flush()
         raise SystemExit(exit_code_@VAR_SUFFIX@)
-pathlib_@VAR_SUFFIX@.Path({ready}).touch()
-def readline_@VAR_SUFFIX@(prompt_@VAR_SUFFIX@):
-    sys_@VAR_SUFFIX@.stdout.write(prompt_@VAR_SUFFIX@)
-    sys_@VAR_SUFFIX@.stdout.flush()
-    line_@VAR_SUFFIX@ = sys_@VAR_SUFFIX@.stdin.readline()
-    if not line_@VAR_SUFFIX@:
-        raise EOFError
-    return line_@VAR_SUFFIX@.rstrip("\r\n")
-interpreter_@VAR_SUFFIX@.raw_input = readline_@VAR_SUFFIX@
-interpreter_@VAR_SUFFIX@.interact(banner="", exitmsg="")
-"#
+exchange_@VAR_SUFFIX@(action="Ready")
+while True:
+    emit_@VAR_SUFFIX@(getattr(sys_@VAR_SUFFIX@, "ps1", ">>> "))
+    dispatch_@VAR_SUFFIX@(exchange_@VAR_SUFFIX@(action="Claim"))"#
     );
     Ok(crate::shell::wrappers::VariableNamespace::new().render(&bootstrap))
 }

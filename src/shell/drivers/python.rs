@@ -1,4 +1,5 @@
 mod bootstrap;
+mod channel;
 mod evaluation;
 use super::{DriverStartup, StartupContext};
 use anyhow::Result;

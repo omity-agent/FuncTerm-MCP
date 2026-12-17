@@ -7,7 +7,7 @@ use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use widestring::U16CString;
 use windows::Win32::{Security::SECURITY_ATTRIBUTES, System::Threading::CreateMutexW};
 use windows::core::PCWSTR;
-pub(super) fn descriptor(settings: &IpcSettings) -> Result<SecurityDescriptor> {
+pub(crate) fn descriptor(settings: &IpcSettings) -> Result<SecurityDescriptor> {
     let label = U16CString::from_str(&settings.windows_security_label)
         .context("Windows IPC security label contains a NUL character")?;
     let descriptor =

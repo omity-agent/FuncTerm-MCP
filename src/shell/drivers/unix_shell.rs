@@ -35,15 +35,15 @@ if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
     builtin bind '"\C-j": accept-line'
     "#;
     let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
-    let initialization = initialization_script(context, "bash", &bash_wrapper(), ">", restore)?;
+    let initialization = initialization_script(context, "bash", &bash_wrapper(), restore)?;
     let style = if context.ignore_shell_style {
         BASH_PLAIN_STYLE
     } else {
         ""
     };
     let script = format!(
-        "{profile}{style}{guard}{initialization}\nPS1='\\[\\e]9999;FuncTerm;prompt;{};$(functerm_native_cwd)\\e\\\\\\]'\"$PS1\"\n",
-        context.frame_id
+        "{profile}{style}{guard}{initialization}\nPS1='\\[\\e]9999;{};prompt;{};$(functerm_native_cwd)\\e\\\\\\]'\"$PS1\"\n",
+        context.marker, context.frame_id
     );
     fs_err::write(&init_path, VariableNamespace::new().render(&script))?;
     Ok(DriverStartup {
@@ -97,12 +97,12 @@ pub(super) fn zsh_startup(context: StartupContext<'_>) -> Result<DriverStartup> 
         },
     );
     let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin setopt aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
-    let initialization = initialization_script(context, "zsh", &zsh_wrapper(), ">|", restore)?;
+    let initialization = initialization_script(context, "zsh", &zsh_wrapper(), restore)?;
     fs_err::write(
         &init_path,
         namespace.render(&format!(
-            "{guard}{initialization}\nPS1=$'%{{\\e]9999;FuncTerm;prompt;{};%/\\e\\\\%}}'\"$PS1\"\n",
-            context.frame_id
+            "{guard}{initialization}\nPS1=$'%{{\\e]9999;{};prompt;{};%/\\e\\\\%}}'\"$PS1\"\n",
+            context.marker, context.frame_id
         )),
     )?;
     Ok(DriverStartup {
@@ -135,7 +135,6 @@ fn initialization_script(
     context: StartupContext<'_>,
     shell: &str,
     wrapper: &str,
-    overwrite: &str,
     restore_options: &str,
 ) -> Result<String> {
     let choice = if shell == "bash" {
@@ -144,10 +143,9 @@ fn initialization_script(
         crate::shell::ShellChoice::Zsh
     };
     let initialization = format!(
-        "{}\nexport {CURRENT_SHELL_ENV}={shell}\n{wrapper}\n{restore_options}cwd_@VAR_SUFFIX@=$(functerm_posix_path {}) || exit 1\nready_file_@VAR_SUFFIX@=$(functerm_posix_path {}) || exit 1\nbuiltin cd \"$cwd_@VAR_SUFFIX@\"\n: {overwrite} \"$ready_file_@VAR_SUFFIX@\"\n",
+        "{}\nexport {CURRENT_SHELL_ENV}={shell}\n{wrapper}\n{restore_options}cwd_@VAR_SUFFIX@=$(functerm_posix_path {}) || exit 1\nbuiltin cd \"$cwd_@VAR_SUFFIX@\" || exit 1\nfuncterm_terminal_helper \"$helper_path_@VAR_SUFFIX@\" internal-ready || exit 1\n",
         startup_environment(choice, context.environment)?,
         quote::posix_string(&quote::native_path(context.cwd)?),
-        quote::posix_string(&quote::native_path(context.ready_file)?)
     );
     Ok(initialization)
 }

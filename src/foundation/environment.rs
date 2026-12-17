@@ -34,5 +34,4 @@ pub(crate) fn environment_name_equals(actual: &OsStr, expected: &str) -> bool {
 pub(crate) struct ShellStartup {
     pub(crate) args: Vec<String>,
     pub(crate) env: Vec<(OsString, OsString)>,
-    pub(crate) ready_file: std::path::PathBuf,
 }

@@ -5,57 +5,24 @@ mod powershell;
 mod python;
 mod unix_shell;
 use super::ShellChoice;
-use crate::foundation::contract::{DISPATCHER_COMMAND, POWERSHELL_DISPATCHER_FUNCTION};
+use crate::foundation::contract::DISPATCHER_COMMAND;
 use alloc::borrow::Cow;
 use anyhow::{Result, bail};
 use std::ffi::OsString;
 use std::path::Path;
 #[derive(Clone, Copy)]
 pub(crate) struct StartupContext<'value> {
+    pub(crate) marker: &'value str,
     pub(crate) frame_id: u32,
     pub(crate) cwd: &'value Path,
     pub(crate) startup_directory: &'value Path,
-    pub(crate) ready_file: &'value Path,
     pub(crate) load_profile: bool,
     pub(crate) ignore_shell_style: bool,
     pub(crate) environment: &'value crate::foundation::environment::EnvironmentSnapshot,
 }
-pub(crate) struct ShellInvocation {
-    line: String,
-    terminator: InvocationTerminator,
-}
-pub(crate) enum DispatchWake {
-    Keyboard(ShellInvocation),
-    Mailbox,
-}
-#[derive(Clone, Copy)]
-pub(crate) enum InvocationTerminator {
-    CarriageReturn,
-    LineFeed,
-}
 pub(crate) struct DriverStartup {
     pub(crate) args: Vec<String>,
     pub(crate) env: Vec<(String, String)>,
-}
-impl ShellInvocation {
-    pub(crate) fn new(line: String, terminator: InvocationTerminator) -> Result<Self> {
-        if line.contains(['\r', '\n']) {
-            bail!("shell invocation line must not contain line breaks");
-        }
-        Ok(Self { line, terminator })
-    }
-    pub(crate) fn into_bytes(mut self) -> Vec<u8> {
-        self.line.push_str(self.terminator.as_str());
-        self.line.into_bytes()
-    }
-}
-impl InvocationTerminator {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::CarriageReturn => "\r",
-            Self::LineFeed => "\n",
-        }
-    }
 }
 pub(crate) fn startup(choice: ShellChoice, context: StartupContext<'_>) -> Result<DriverStartup> {
     match choice {
@@ -68,27 +35,24 @@ pub(crate) fn startup(choice: ShellChoice, context: StartupContext<'_>) -> Resul
         ShellChoice::Python => python::startup(context),
     }
 }
-pub(crate) fn dispatch_wakeup(choice: ShellChoice, directory: &Path) -> Result<DispatchWake> {
-    let line = match choice {
-        ShellChoice::Bun => return Ok(DispatchWake::Mailbox),
-        ShellChoice::Python => "_functerm_dispatch()".to_owned(),
-        ShellChoice::PowerShell => format!(". {POWERSHELL_DISPATCHER_FUNCTION}"),
-        ShellChoice::Bash | ShellChoice::Zsh => {
-            r#"builtin eval -- "$(functerm_dispatch_source "$?")""#.to_owned()
-        }
-        ShellChoice::NuShell => return nushell::invocation(directory).map(DispatchWake::Keyboard),
-        ShellChoice::Cmd => DISPATCHER_COMMAND.to_owned(),
+pub(crate) fn dispatch_wakeup(choice: ShellChoice, directory: &Path) -> Result<Option<String>> {
+    let (mut line, terminator) = match choice {
+        ShellChoice::PowerShell | ShellChoice::Bun | ShellChoice::Python => return Ok(None),
+        ShellChoice::Bash | ShellChoice::Zsh => (
+            r#"builtin eval -- "$(functerm_dispatch_source "$?")""#.to_owned(),
+            '\n',
+        ),
+        ShellChoice::Cmd => (DISPATCHER_COMMAND.to_owned(), '\r'),
+        ShellChoice::NuShell => (
+            nushell::invocation(directory)?,
+            if cfg!(windows) { '\r' } else { '\n' },
+        ),
     };
-    ShellInvocation::new(line, invocation_terminator(choice)).map(DispatchWake::Keyboard)
-}
-pub(crate) fn prepare_command(choice: ShellChoice, directory: &Path) -> Result<()> {
-    let source = directory.join(choice.source_file());
-    let metadata = std::fs::metadata(&source).map_err(|error| {
-        tracing::debug!(%error, source = %source.display(), "command input inspection failed");
-        anyhow::anyhow!("command input is missing or inaccessible")
-    })?;
-    anyhow::ensure!(metadata.is_file(), "command input is not a regular file");
-    Ok(())
+    if line.contains(['\r', '\n']) {
+        bail!("invalid multiline shell wakeup");
+    }
+    line.push(terminator);
+    Ok(Some(line))
 }
 pub(crate) fn keyboard_bytes(choice: ShellChoice, bytes: &[u8]) -> Cow<'_, [u8]> {
     match choice {
@@ -103,19 +67,14 @@ pub(crate) fn keyboard_bytes(choice: ShellChoice, bytes: &[u8]) -> Cow<'_, [u8]>
 }
 pub(crate) fn command_source(choice: ShellChoice, source: &str) -> String {
     let normalized = source.replace("\r\n", "\n");
-    let text = if choice == ShellChoice::Cmd {
+    if choice == ShellChoice::Cmd {
         normalized
             .split('\n')
             .map(command_prompt::encode_interactive_line)
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\r\n")
     } else {
         normalized
-    };
-    if choice == ShellChoice::Cmd {
-        text.replace('\n', "\r\n")
-    } else {
-        text
     }
 }
 pub(crate) fn interactive_arguments(choice: ShellChoice, arguments: &[OsString]) -> bool {
@@ -129,21 +88,6 @@ pub(crate) fn interactive_arguments(choice: ShellChoice, arguments: &[OsString])
         ShellChoice::Bun => bun::interactive_arguments(arguments),
         ShellChoice::Python => python::interactive_arguments(arguments),
     }
-}
-const fn invocation_terminator(choice: ShellChoice) -> InvocationTerminator {
-    match choice {
-        ShellChoice::PowerShell | ShellChoice::Cmd => InvocationTerminator::CarriageReturn,
-        ShellChoice::Python | ShellChoice::NuShell => platform_carriage_return(),
-        ShellChoice::Bash | ShellChoice::Zsh | ShellChoice::Bun => InvocationTerminator::LineFeed,
-    }
-}
-#[cfg(windows)]
-const fn platform_carriage_return() -> InvocationTerminator {
-    InvocationTerminator::CarriageReturn
-}
-#[cfg(not(windows))]
-const fn platform_carriage_return() -> InvocationTerminator {
-    InvocationTerminator::LineFeed
 }
 pub(crate) fn from_shim_name(value: &str) -> Option<ShellChoice> {
     let normalized = value.to_ascii_lowercase();

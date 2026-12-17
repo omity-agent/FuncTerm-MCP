@@ -1,6 +1,5 @@
 use super::{DriverStartup, StartupContext, os_strings_lower};
 use crate::foundation::contract::{NUSHELL_SUBMISSION_FILE, SESSION_COMMANDS_DIRECTORY};
-use crate::shell::ShellChoice;
 use crate::shell::quote;
 use crate::shell::shims::{CURRENT_SHELL_ENV, SESSION_ROOT_ENV};
 use crate::shell::wrappers::{nushell_wrapper, startup_environment};
@@ -59,18 +58,17 @@ $env.config.shell_integration = { osc2: false, osc7: false, osc8: false, osc9_9:
         ""
     };
     let initialization = format!(
-        "{}\n$env.{CURRENT_SHELL_ENV} = 'nu'\nconst {command_root} = {}\nlet active_command_@VAR_SUFFIX@ = {}\nlet helper_path_@VAR_SUFFIX@ = $env.FUNCTERM_HELPER_EXECUTABLE\n{}\n{}\ncd {}\nensure_nushell_shims\n$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {{ functerm_begin }})\n$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {{ functerm_finish }})\n'' | save --force --raw {}\n",
+        "{}\n$env.{CURRENT_SHELL_ENV} = 'nu'\nconst {command_root} = {}\nlet active_command_@VAR_SUFFIX@ = {}\nlet helper_path_@VAR_SUFFIX@ = $env.FUNCTERM_HELPER_EXECUTABLE\n{}\n{}\ncd {}\nensure_nushell_shims\n$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {{ functerm_begin }})\n$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {{ functerm_finish }})\nfuncterm_helper internal-ready | ignore\n",
         startup_environment(crate::shell::ShellChoice::NuShell, context.environment)?,
         quote::nushell_path(&commands)?,
-        quote::nushell_path(&context.ready_file.with_file_name("active-command.nuon"))?,
+        quote::nushell_path(&context.startup_directory.join("active-command.nuon"))?,
         style,
         nushell_wrapper(),
         quote::nushell_path(context.cwd)?,
-        quote::nushell_path(context.ready_file)?
     );
     Ok(crate::shell::wrappers::VariableNamespace::new().render(&initialization))
 }
-pub(super) fn invocation(directory: &Path) -> Result<super::ShellInvocation> {
+pub(super) fn invocation(directory: &Path) -> Result<String> {
     let submission = directory.join(NUSHELL_SUBMISSION_FILE);
     let commands = directory
         .parent()
@@ -83,7 +81,7 @@ pub(super) fn invocation(directory: &Path) -> Result<super::ShellInvocation> {
     fs_err::write(&submission, b"")?;
     let line =
         format!("source (${command_root} | path join '{command_id}' '{NUSHELL_SUBMISSION_FILE}')");
-    super::ShellInvocation::new(line, super::invocation_terminator(ShellChoice::NuShell))
+    Ok(line)
 }
 fn source_constant(commands: &Path) -> String {
     let mut suffix = blake3::hash(commands.as_os_str().as_encoded_bytes())

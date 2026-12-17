@@ -4,18 +4,16 @@ mod startup;
 use super::process;
 use super::shell_session::ShellSession;
 use crate::foundation::config::Settings;
-use crate::foundation::contract::RELEASED_FILE;
 use crate::foundation::privileges::ShellIdentity;
 use crate::runtime::protocol::EnvironmentSnapshot;
-use crate::runtime::session::observation::PathWatch;
-use crate::runtime::session::terminal::{Terminal, start_reader};
+use crate::runtime::session::control::Control;
+use crate::runtime::session::terminal::{self, Terminal, start_reader};
 use crate::runtime::temp;
-use crate::shell::frame::{ACTIVE_ROUTE_FILE, READY_FILE, ShellFrame};
+use crate::shell::frame::ShellFrame;
 use crate::shell::{ShellChoice, shims};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use core::time::Duration;
-use notify::RecursiveMode;
 use parking_lot::Mutex;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -84,20 +82,9 @@ impl ShellLauncher {
         };
         ready.get_or_try_init(|| shims::ensure_directory(&shim_dir))?;
         let frame = ShellFrame::root(starting_shell);
-        let tab_state = frame.state_directory(tab_root);
         let route = frame.route(starting_directory.to_path_buf(), None);
         let command_root = temp::tab_commands_directory(tab_root);
-        route.publish(tab_root)?;
         fs_err::create_dir_all(&command_root)?;
-        let mut workspace_watch =
-            PathWatch::new(&command_root, RecursiveMode::Recursive, |event| {
-                event.paths.iter().any(|path| {
-                    path.file_name().is_some_and(|name| {
-                        name == RELEASED_FILE || name == ACTIVE_ROUTE_FILE || name == READY_FILE
-                    })
-                })
-            })?;
-        workspace_watch.watch(&tab_state, RecursiveMode::NonRecursive)?;
         let managed_environment = shims::environment(
             &self.settings,
             tab_root,
@@ -112,7 +99,17 @@ impl ShellLauncher {
             "executable path",
         )?;
         let mut variables = managed_environment.variables;
+        terminal::configure_environment(&mut variables);
         variables.push((shims::TAB_ID_ENV.into(), tab_id.into()));
+        let control = Control::bind(
+            route,
+            &mut variables,
+            &self.settings.ipc,
+            #[cfg(unix)]
+            &self.runtime_root,
+            #[cfg(unix)]
+            &identity,
+        )?;
         let startup = frame.startup(
             starting_directory,
             tab_root,
@@ -121,7 +118,6 @@ impl ShellLauncher {
             EnvironmentSnapshot::from_variables(variables),
         )?;
         let size = self.settings.terminal.pty_size()?;
-        let ready_file = startup.ready_file.clone();
         let spawned =
             spawn_builder::launch(&executable, startup, starting_directory, &identity, size)?;
         let process_tree = process::ProcessTree::new();
@@ -138,6 +134,7 @@ impl ShellLauncher {
         let screen = match Terminal::new(
             size,
             &self.settings.terminal.initial_title,
+            control.hub.marker.clone(),
             identity,
             Arc::clone(&writer),
         ) {
@@ -147,9 +144,9 @@ impl ShellLauncher {
                 return Err(error);
             }
         };
-        let reader_events = workspace_watch.events();
+        let reader_events = Arc::clone(&control.hub.changed);
         let reader_worker = match start_reader(Arc::clone(&screen), spawned.reader, move || {
-            reader_events.notify();
+            reader_events.notify(usize::MAX);
         }) {
             Ok(worker) => worker,
             Err(error) => {
@@ -158,13 +155,10 @@ impl ShellLauncher {
             }
         };
         let mut session = ShellSession::builder()
-            .route(route)
-            .cwd(starting_directory.to_path_buf())
+            .control(control)
             .writer(writer)
             .screen(screen)
             .command_root(command_root)
-            .workspace_watch(workspace_watch)
-            .tab_root(tab_root.to_path_buf())
             .command_start_timeout(startup_timeout)
             .process_tree(process_tree)
             .child(child)
@@ -174,7 +168,7 @@ impl ShellLauncher {
             .build();
         let _startup_master = spawned.master;
         drop(permit);
-        startup::wait(&mut session, &ready_file, startup_timeout,&self.stopping)
+        startup::wait(&mut session, startup_timeout,&self.stopping)
             .with_context(|| {
                 format!(
                     "failed to initialize {} at {executable}",

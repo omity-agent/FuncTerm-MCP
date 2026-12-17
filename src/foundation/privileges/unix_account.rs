@@ -34,6 +34,19 @@ impl ShellIdentity {
             .as_ref()
             .map(|account| vec!["--uid".into(), account.uid.as_raw().to_string().into()])
     }
+    pub(crate) fn secure_socket(&self, path: &Path) -> Result<()> {
+        if let Some(account) = &self.account
+            && !account.uid.is_root()
+        {
+            workspace_acl::grant(
+                path,
+                &account.name,
+                exacl::Perm::READ | exacl::Perm::WRITE,
+                false,
+            )?;
+        }
+        Ok(())
+    }
     pub(crate) fn prepare_workspace(
         &self,
         runtime_root: &Path,

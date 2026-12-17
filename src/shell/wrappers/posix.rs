@@ -1,8 +1,8 @@
 mod dialect;
 mod dispatch;
 mod runner;
-use crate::foundation::contract::{CLAIM_RECEIPT_FILE, HELPER_EXECUTABLE_ENV};
-use crate::shell::shims::{FRAME_STATE_ENV, SESSION_ROOT_ENV, SHIM_DIR_ENV};
+use crate::foundation::contract::HELPER_EXECUTABLE_ENV;
+use crate::shell::shims::{SESSION_ROOT_ENV, SHIM_DIR_ENV};
 pub(super) use dialect::PosixDialect;
 pub(in crate::shell) use dispatch::script as posix_dispatch_script;
 pub(in crate::shell) fn bash_wrapper() -> String {
@@ -104,8 +104,7 @@ functerm_native_cwd() {{
 helper_path_@VAR_SUFFIX@="$(functerm_posix_path "${{{HELPER_EXECUTABLE_ENV}}}")" || return 1
 session_root_path_@VAR_SUFFIX@="$(functerm_posix_path "${{{SESSION_ROOT_ENV}}}")" || return 1
 shim_path_@VAR_SUFFIX@="$(functerm_posix_path "${{{SHIM_DIR_ENV}-}}")" || return 1
-receipt_path_@VAR_SUFFIX@="$(functerm_posix_path "${{{FRAME_STATE_ENV}}}/{CLAIM_RECEIPT_FILE}")" || return 1
-readonly helper_path_@VAR_SUFFIX@ session_root_path_@VAR_SUFFIX@ shim_path_@VAR_SUFFIX@ receipt_path_@VAR_SUFFIX@"#
+readonly helper_path_@VAR_SUFFIX@ session_root_path_@VAR_SUFFIX@ shim_path_@VAR_SUFFIX@"#
     )
 }
 pub(super) fn shim_path_function(zsh: bool) -> String {

@@ -31,7 +31,7 @@ pub(super) fn delegate(
     grant(shim_dir, &account.name, permissions, true)?;
     Ok(())
 }
-fn grant(path: &Path, user: &str, permissions: Perm, inherit: bool) -> Result<()> {
+pub(super) fn grant(path: &Path, user: &str, permissions: Perm, inherit: bool) -> Result<()> {
     let mut acl = exacl::getfacl(path, None)
         .with_context(|| format!("failed to read runtime ACL {}", path.display()))?;
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

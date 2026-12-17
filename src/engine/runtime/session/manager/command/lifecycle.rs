@@ -1,6 +1,5 @@
 mod buffering;
-mod history;
-use self::{buffering::SeparatedOutput, history::CommandInputHistory};
+use self::buffering::SeparatedOutput;
 use crate::foundation::contract::CommandReport;
 use crate::runtime::protocol::{
     CommandOutput, CommandSnapshot, EndReason, OutputTokenizer, OutputTokens, RequestRejected,
@@ -18,7 +17,6 @@ use std::sync::OnceLock;
 use std::time::Instant;
 use tokio::sync::Mutex;
 pub(in crate::engine::runtime::session::manager) struct ManagedCommand {
-    id: String,
     pub(super) frame: ShellFrame,
     pub(super) record: Arc<CommandRecord>,
     started_at: Instant,
@@ -30,7 +28,7 @@ pub(in crate::engine::runtime::session::manager) struct ManagedCommand {
     pub(super) settled: Event,
 }
 pub(super) struct ManagedCommandState {
-    pub(super) input: CommandInputHistory,
+    pub(super) interrupted: bool,
     separated: Option<SeparatedOutput>,
     terminal_tokens: OutputTokens,
 }
@@ -40,23 +38,21 @@ pub(super) struct SettledCommand {
 }
 impl ManagedCommand {
     pub(super) fn new(
-        id: String,
         frame: ShellFrame,
         record: CommandRecord,
         capture: Arc<CommandCapture>,
         tokenizer: Arc<OutputTokenizer>,
         start_timeout: Duration,
     ) -> Self {
-        tracing :: debug ! (command_id = % id , directory = % record . directory . display () , "command registered");
+        tracing :: debug ! (command_id = % record.id , directory = % record . directory . display () , "command registered");
         Self {
-            id,
             frame,
             record: Arc::new(record),
             started_at: Instant::now(),
             start_timeout,
             outcome: OnceLock::new(),
             state: Mutex::new(ManagedCommandState {
-                input: CommandInputHistory::default(),
+                interrupted: false,
                 separated: None,
                 terminal_tokens: OutputTokens::default(),
             }),
@@ -66,27 +62,21 @@ impl ManagedCommand {
         }
     }
     pub(in crate::engine::runtime::session::manager) fn id(&self) -> &str {
-        &self.id
-    }
-    pub(super) fn record(&self) -> &CommandRecord {
-        &self.record
+        &self.record.id
     }
     pub(in crate::engine::runtime::session::manager) fn deliver_input(
         &self,
         write: impl FnOnce() -> Result<InputDelivery>,
     ) -> Result<()> {
         let mut state = self.state.blocking_lock();
-        if self.is_settled()
-            || !self.capture.active()
-            || CommandReport::exists(&self.record.directory)?
-        {
+        if self.is_settled() || !self.capture.active() || self.record.report.get().is_some() {
             return Err(RequestRejected::new(
                 "manual_write target command ended before input could be written",
             )
             .into());
         }
         let delivery = write()?;
-        state.input.observe(delivery);
+        state.interrupted |= delivery.interrupted();
         drop(state);
         Ok(())
     }
@@ -115,7 +105,7 @@ impl ManagedCommand {
         let mut revision = 0;
         while let Some((next, cwd)) = self.capture.wait_prompt(revision).await? {
             revision = next;
-            if self.state.lock().await.input.interrupted() {
+            if self.state.lock().await.interrupted {
                 return Ok(Some(cwd));
             }
         }
@@ -131,7 +121,7 @@ impl ManagedCommand {
         &self,
         state: &mut ManagedCommandState,
         title: String,
-        report: Option<&CommandReport<String>>,
+        report: Option<&CommandReport>,
         finished: bool,
     ) -> Result<CommandSnapshot> {
         let (output, tokens) = if let Some(output) = self.capture.output()? {

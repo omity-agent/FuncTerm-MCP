@@ -1,5 +1,5 @@
 use crate::foundation::contract::{
-    TERMINAL_MARKER_CODE, TERMINAL_MARKER_END, TERMINAL_MARKER_NAME, TERMINAL_MARKER_START,
+    TERMINAL_MARKER_CODE, TERMINAL_MARKER_END, TERMINAL_MARKER_START,
 };
 use anyhow::{Context as _, Result, bail};
 use std::time::Instant;
@@ -18,7 +18,7 @@ pub(in crate::engine::runtime::session) struct ShellPrompt {
     clippy::pattern_type_mismatch,
     reason = "inspect borrowed escape actions without cloning OSC payloads"
 )]
-pub(super) fn parse(action: &Action) -> Result<Option<ProtocolEvent>> {
+pub(super) fn parse(action: &Action, marker: &str) -> Result<Option<ProtocolEvent>> {
     let Action::OperatingSystemCommand(osc) = action else {
         return Ok(None);
     };
@@ -28,7 +28,7 @@ pub(super) fn parse(action: &Action) -> Result<Option<ProtocolEvent>> {
     let Some(([code, name], payload)) = parameters.split_first_chunk::<2>() else {
         return Ok(None);
     };
-    if code.as_slice() != TERMINAL_MARKER_CODE || name.as_slice() != TERMINAL_MARKER_NAME {
+    if code.as_slice() != TERMINAL_MARKER_CODE || name.as_slice() != marker.as_bytes() {
         return Ok(None);
     }
     if let Some(([phase, frame], cwd_fields)) = payload.split_first_chunk::<2>()

@@ -15,16 +15,12 @@ fn cli_keeps_nested_launch_result_stable_after_nested_shell_exits() {
         let launch = wait_for_completion(&output);
         assert_eq!(launch.exit_code, Some(0_i32), "{}: {launch:?}", case.name);
         let directory = command_directory(&tab.tab_id, &id);
-        let source = if case.name == "cmd" {
-            "command.cmd"
-        } else {
-            "command.txt"
-        };
-        assert!(
-            directory.join(source).is_file(),
-            "live wrapper lost input: {}",
-            case.name
-        );
+        assert!(directory.is_dir(), "suspended command lost its workspace");
+        match case.name {
+            "cmd" => assert!(directory.join("command.cmd").is_file()),
+            "nu" => assert!(directory.join("submission.nu").is_file()),
+            _ => assert!(!directory.join("command.txt").exists()),
+        }
         let marker = format!("MCP_PTY_NESTED_{}", case.name.to_ascii_uppercase());
         let nested = complete_command(&tab.tab_id, &nested_marker_command(case.name, &marker));
         assert!(nested.stdout.contains(&marker), "{nested:?}");

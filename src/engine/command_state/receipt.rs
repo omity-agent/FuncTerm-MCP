@@ -1,22 +1,22 @@
 use crate::shell::ShellChoice;
-use anyhow::{Context as _, Result, ensure};
-use serde::Serialize;
-#[derive(Serialize)]
-pub(super) struct CommandReceipt {
-    pub(super) command_id: String,
-    pub(super) directory: String,
-    pub(super) working_directory: String,
-    pub(super) separate_output: bool,
+use anyhow::{Result, ensure};
+use serde::{Deserialize, Serialize};
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Receipt {
+    pub(crate) command_id: String,
+    pub(crate) directory: String,
+    pub(crate) working_directory: String,
+    pub(crate) separate_output: bool,
+    pub(crate) source: String,
+    pub(crate) start: String,
 }
-impl CommandReceipt {
+impl Receipt {
     pub(super) fn encode(&self, shell: ShellChoice) -> Result<String> {
+        let separated = u8::from(self.separate_output);
         match shell {
             ShellChoice::Bash | ShellChoice::Zsh => Ok(format!(
-                "{}\0{}\0{}\0{}\0",
-                self.command_id,
-                self.directory,
-                self.working_directory,
-                u8::from(self.separate_output)
+                "{}\0{}\0{}\0{separated}\0{}\0{}\0",
+                self.command_id, self.directory, self.working_directory, self.source, self.start
             )),
             ShellChoice::Cmd => {
                 ensure!(
@@ -25,18 +25,13 @@ impl CommandReceipt {
                     "CMD command paths contain line breaks"
                 );
                 Ok(format!(
-                    "{}\n{}\n{}\n{}",
-                    self.command_id,
-                    self.directory,
-                    self.working_directory,
-                    u8::from(self.separate_output)
+                    "{}\n{}\n{}\n{separated}",
+                    self.command_id, self.directory, self.working_directory
                 ))
             }
-            ShellChoice::PowerShell
-            | ShellChoice::NuShell
-            | ShellChoice::Python
-            | ShellChoice::Bun => {
-                sonic_rs::to_string(self).context("failed to serialize command receipt")
+            ShellChoice::NuShell => Ok(sonic_rs::to_string(self)?),
+            ShellChoice::PowerShell | ShellChoice::Bun | ShellChoice::Python => {
+                anyhow::bail!("shell uses a persistent control stream")
             }
         }
     }

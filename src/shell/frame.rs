@@ -1,17 +1,14 @@
 use super::{ShellChoice, ShellStartup, drivers, shims};
-use crate::foundation::contract::SESSION_STATE_DIRECTORY;
 use crate::foundation::environment::EnvironmentSnapshot;
 use anyhow::{Context as _, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-pub(crate) const READY_FILE: &str = "ready";
-pub(crate) const ACTIVE_ROUTE_FILE: &str = "active-shell.json";
 #[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct ShellFrame {
     pub(crate) choice: ShellChoice,
     id: u32,
 }
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone)]
 pub(crate) struct ShellRoute {
     pub(crate) frame: ShellFrame,
     pub(crate) cwd: PathBuf,
@@ -45,9 +42,6 @@ impl ShellFrame {
             tab_root.join("frames").join(self.id.to_string())
         }
     }
-    pub(crate) fn state_directory(self, tab_root: &Path) -> PathBuf {
-        self.workspace(tab_root).join(SESSION_STATE_DIRECTORY)
-    }
     pub(crate) fn startup(
         self,
         cwd: &Path,
@@ -56,11 +50,8 @@ impl ShellFrame {
         ignore_shell_style: bool,
         environment: EnvironmentSnapshot,
     ) -> Result<ShellStartup> {
-        let state_directory = self.state_directory(tab_root);
         let startup_directory = self.workspace(tab_root).join("startup");
-        fs_err::create_dir_all(&state_directory)?;
         fs_err::create_dir_all(&startup_directory)?;
-        let ready_file = state_directory.join(READY_FILE);
         let mut variables = environment.into_variables();
         for (name, value) in [
             (
@@ -68,7 +59,6 @@ impl ShellFrame {
                 self.choice.canonical_name().into(),
             ),
             (shims::FRAME_ID_ENV, self.id.to_string().into()),
-            (shims::FRAME_STATE_ENV, state_directory.into_os_string()),
             (
                 shims::LOAD_PROFILE_ENV,
                 u8::from(load_profile).to_string().into(),
@@ -87,10 +77,13 @@ impl ShellFrame {
         let startup = drivers::startup(
             self.choice,
             drivers::StartupContext {
+                marker: launch_environment
+                    .value(shims::MARKER_ENV)
+                    .and_then(std::ffi::OsStr::to_str)
+                    .context("missing terminal namespace")?,
                 frame_id: self.id,
                 cwd,
                 startup_directory: &startup_directory,
-                ready_file: &ready_file,
                 load_profile,
                 ignore_shell_style,
                 environment: &launch_environment,
@@ -106,7 +99,6 @@ impl ShellFrame {
         Ok(ShellStartup {
             args: startup.args,
             env,
-            ready_file,
         })
     }
     pub(crate) const fn route(self, cwd: PathBuf, continuation: Option<String>) -> ShellRoute {
@@ -116,32 +108,4 @@ impl ShellFrame {
             continuation,
         }
     }
-}
-impl ShellRoute {
-    pub(crate) fn publish(&self, tab_root: &Path) -> Result<()> {
-        let path = route_file(tab_root);
-        let bytes = sonic_rs::to_vec(self).context("failed to encode active shell route")?;
-        crate::foundation::filesystem::write_replace(&path, bytes)
-            .context("failed to publish active shell route")
-    }
-    pub(crate) fn read(tab_root: &Path) -> Result<Self> {
-        let bytes =
-            fs_err::read(route_file(tab_root)).context("failed to read active shell route")?;
-        sonic_rs::from_slice(&bytes).context("failed to decode active shell route")
-    }
-    pub(crate) fn resume(tab_root: &Path, command_id: &str, cwd: &str) -> Result<()> {
-        let route = Self::read(tab_root)?;
-        if route.continuation.as_deref() == Some(command_id) {
-            route
-                .frame
-                .route(PathBuf::from(cwd), None)
-                .publish(tab_root)?;
-        }
-        Ok(())
-    }
-}
-fn route_file(tab_root: &Path) -> PathBuf {
-    tab_root
-        .join(SESSION_STATE_DIRECTORY)
-        .join(ACTIVE_ROUTE_FILE)
 }

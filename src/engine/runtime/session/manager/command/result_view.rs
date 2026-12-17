@@ -25,7 +25,6 @@ impl TabOperation {
         &mut self,
     ) -> Result<ShellView> {
         if let Some(session) = self.active_session()? {
-            session.refresh_route()?;
             Ok(self.remember(&session)?.shell_view(true))
         } else {
             Ok(self.snapshot_shell_view())

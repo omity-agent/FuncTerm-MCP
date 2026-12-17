@@ -32,7 +32,6 @@ functerm_publish_done() {{
         --session-exit "$shell_exit_@VAR_SUFFIX@" \
         --directory "$native_directory_@VAR_SUFFIX@" $replay_@VAR_SUFFIX@
 }}
-{publish_start}
 functerm_terminal_helper() (
     builtin set -o pipefail
     "$@" --stdio < /dev/null 2>&1 | "$cat_@VAR_SUFFIX@" > /dev/tty
@@ -43,18 +42,5 @@ functerm_restore_status() {{ return "$1"; }}"#,
         command_dir_env = COMMAND_DIRECTORY_ENV,
         test_one = dialect.test_arg("1"),
         test_three = dialect.test_arg("3"),
-        publish_start = publish_start(dialect),
-    )
-}
-fn publish_start(dialect: PosixDialect) -> String {
-    format!(
-        r#"functerm_publish_start() {{
-{emulate}    local command_id_@VAR_SUFFIX@="$1"
-            local native_directory_@VAR_SUFFIX@="$2"
-            functerm_terminal_helper "$helper_path_@VAR_SUFFIX@" internal-write-start \
-                --command-id "$command_id_@VAR_SUFFIX@" \
-                --directory "$native_directory_@VAR_SUFFIX@"
-        }}"#,
-        emulate = dialect.emulate(),
     )
 }

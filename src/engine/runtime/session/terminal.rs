@@ -8,6 +8,7 @@ mod rendering;
 pub(super) use rendering::{Sources, StreamDecoder};
 mod transcript;
 pub(super) use self::capture::CommandCapture;
+pub(super) use self::emulation::configure_environment;
 use self::emulation::{PtyResponder, WindowTitleChanges};
 pub(super) use self::io::start_reader;
 use self::markers::ProtocolEvent;
@@ -36,6 +37,7 @@ struct TerminalState {
     screen: Arc<Mutex<CommandScreen>>,
     responder: PtyResponder,
     window_titles: WindowTitleChanges,
+    marker: String,
     parser: Parser,
     actions: Vec<Action>,
     captures: CaptureRegistry,
@@ -52,6 +54,7 @@ impl Terminal {
     pub(super) fn new(
         size: PtySize,
         model_title: &str,
+        marker: String,
         identity: crate::foundation::privileges::ShellIdentity,
         writer: Arc<Mutex<Box<dyn Write + Send>>>,
     ) -> Result<Arc<Self>> {
@@ -73,6 +76,7 @@ impl Terminal {
                 screen: Arc::new(Mutex::new(screen)),
                 responder,
                 window_titles,
+                marker,
                 parser: Parser::new(),
                 actions: Vec::new(),
                 captures: CaptureRegistry::new(model_title.to_owned()),
@@ -133,7 +137,7 @@ impl TerminalState {
         let mut pending = Vec::new();
         let mut applied = false;
         for action in actions {
-            if let Some(event) = markers::parse(&action)? {
+            if let Some(event) = markers::parse(&action, &self.marker)? {
                 applied |= self.apply(core::mem::take(&mut pending))?;
                 match event {
                     ProtocolEvent::Start(id) => self.captures.start(&id)?,

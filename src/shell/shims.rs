@@ -13,7 +13,9 @@ pub(crate) struct ManagedEnvironment {
 }
 pub(crate) const CURRENT_SHELL_ENV: &str = "FUNCTERM_CURRENT_SHELL";
 pub(crate) const FRAME_ID_ENV: &str = "FUNCTERM_FRAME_ID";
-pub(crate) const FRAME_STATE_ENV: &str = "FUNCTERM_FRAME_STATE";
+pub(crate) const CONTROL_ENV: &str = "FUNCTERM_CONTROL";
+pub(crate) const MARKER_ENV: &str = "FUNCTERM_MARKER";
+pub(crate) const KEY_ENV: &str = "FUNCTERM_KEY";
 pub(crate) const IGNORE_SHELL_STYLE_ENV: &str = "FUNCTERM_IGNORE_SHELL_STYLE";
 pub(crate) const LOAD_PROFILE_ENV: &str = "FUNCTERM_LOAD_PROFILE";
 pub(crate) const NO_COLOR_ENV: &str = "NO_COLOR";
@@ -21,13 +23,15 @@ pub(crate) const PATH_ENV: &str = "PATH";
 pub(crate) const SESSION_ROOT_ENV: &str = "FUNCTERM_SESSION_ROOT";
 pub(crate) const SHIM_DIR_ENV: &str = "FUNCTERM_SHIM_DIR";
 pub(crate) const TAB_ID_ENV: &str = "FUNCTERM_TAB_ID";
-pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 17] = [
+pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 19] = [
     TAB_ID_ENV,
     DAEMON_SERVICE_NAME_ENV,
     SHIM_DIR_ENV,
     SESSION_ROOT_ENV,
     FRAME_ID_ENV,
-    FRAME_STATE_ENV,
+    CONTROL_ENV,
+    KEY_ENV,
+    MARKER_ENV,
     HELPER_EXECUTABLE_ENV,
     CURRENT_SHELL_ENV,
     IGNORE_SHELL_STYLE_ENV,

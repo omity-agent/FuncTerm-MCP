@@ -1,133 +1,97 @@
-use crate::foundation::contract::{CommandOutcome, CommandReport};
-use anyhow::{Context as _, Result, bail, ensure};
-use std::io::Write;
-use std::path::Path;
-mod claim;
 mod receipt;
 #[cfg(windows)]
 mod search_path;
-mod title;
-pub(crate) use claim::claim_command;
+use crate::shell::{ShellChoice, frame::ShellFrame, shims};
+use anyhow::{Context as _, Result};
+use interprocess::local_socket::{GenericFilePath, prelude::*};
+pub(crate) use receipt::Receipt;
 #[cfg(windows)]
 pub(crate) use search_path::cmd_search_path;
-pub(crate) fn write_start(command_id: &str, directory: &Path, stdio: bool) -> Result<()> {
-    let mut terminal = marker_output(stdio)?;
-    title::restore(&mut terminal, directory, stdio)?;
-    write_start_to(command_id, directory, &mut terminal)
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead as _, Write};
+use std::path::{Path, PathBuf};
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "action")]
+pub(crate) enum Request {
+    Ready,
+    Claim,
+    Finish {
+        id: String,
+        code: i32,
+        cwd: String,
+        exit: bool,
+        elapsed: Option<String>,
+    },
+    Enter {
+        child: ShellFrame,
+        cwd: PathBuf,
+        command: Option<String>,
+    },
+    Leave {
+        child: ShellFrame,
+    },
 }
-fn write_start_to(command_id: &str, directory: &Path, output: &mut impl Write) -> Result<()> {
-    anyhow::ensure!(directory.is_dir(), "command directory is missing");
-    write_marker(
-        output,
-        crate::foundation::contract::TERMINAL_MARKER_START,
-        command_id,
-    )
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct Reply {
+    pub(crate) boundary: String,
+    pub(crate) receipt: Option<Receipt>,
+}
+pub(crate) fn exchange(request: &Request) -> Result<Reply> {
+    let endpoint = std::env::var(shims::CONTROL_ENV)?;
+    let key = std::env::var(shims::KEY_ENV)?;
+    let frame = ShellFrame::from_environment()?;
+    let mut socket =
+        LocalSocketStream::connect(endpoint.as_str().to_fs_name::<GenericFilePath>()?)?;
+    let payload = sonic_rs::to_string(request)?;
+    socket.write_all(format!("{key} {}\n{payload}\n", frame.id()).as_bytes())?;
+    let mut response = String::new();
+    std::io::BufReader::new(socket).read_line(&mut response)?;
+    sonic_rs::from_str(&response).context("shell control request failed")
+}
+pub(crate) fn ready(stdio: bool) -> Result<()> {
+    emit(stdio, &exchange(&Request::Ready)?.boundary)
+}
+pub(crate) fn claim_command() -> Result<String> {
+    let shell = ShellFrame::from_environment()?.choice;
+    let receipt = exchange(&Request::Claim)?
+        .receipt
+        .context("expected command receipt")?;
+    if !matches!(shell, ShellChoice::Bash | ShellChoice::Zsh) {
+        emit(false, &receipt.start)?;
+    }
+    receipt.encode(shell)
 }
 pub(crate) fn complete(
-    report: &CommandReport<&str>,
+    request: &Request,
     directory: &Path,
     stdio: bool,
-    replay_output: bool,
+    replay: bool,
 ) -> Result<()> {
-    let mut terminal = marker_output(stdio)?;
-    if replay_output {
+    if replay {
+        let mut terminal = output(stdio)?;
         for name in [
             crate::foundation::contract::STDOUT_FILE,
             crate::foundation::contract::STDERR_FILE,
         ] {
-            let mut stream = std::fs::File::open(directory.join(name))
-                .with_context(|| format!("failed to open captured {name}"))?;
-            std::io::copy(&mut stream, &mut terminal)
-                .with_context(|| format!("failed to replay captured {name}"))?;
+            let mut stream = fs_err::File::open(directory.join(name))?;
+            std::io::copy(&mut stream, &mut terminal)?;
         }
+        terminal.flush()?;
     }
-    if let Some(previous) = CommandReport::read(directory)? {
-        ensure!(
-            previous.command_id == report.command_id
-                && matches!(previous.outcome, CommandOutcome::HandedOff),
-            "cannot replace a published command result"
-        );
-        return release_handoff(
-            directory,
-            report.command_id,
-            report.cwd,
-            !report.outcome.exits_shell(),
-        );
-    }
-    report_boundary(report, directory, &mut terminal)
+    emit(stdio, &exchange(request)?.boundary)
 }
-pub(crate) fn release_handoff(
-    directory: &Path,
-    command_id: &str,
-    cwd: &str,
-    resume: bool,
-) -> Result<()> {
-    if resume {
-        let command_root = directory
-            .parent()
-            .context("missing command root for suspended command")?;
-        let tab_root = command_root
-            .parent()
-            .context("missing Tab workspace for suspended command")?;
-        crate::shell::frame::ShellRoute::resume(tab_root, command_id, cwd)?;
-    }
-    crate::foundation::filesystem::write_once(
-        &directory.join(crate::foundation::contract::RELEASED_FILE),
-        b"",
-    )
-    .context("failed to release suspended command record")
-}
-fn marker_output(stdio: bool) -> Result<Box<dyn Write>> {
+fn output(stdio: bool) -> Result<Box<dyn Write>> {
     if stdio {
         Ok(Box::new(std::io::stdout()))
     } else {
         Ok(Box::new(crate::engine::console::terminal_output()?))
     }
 }
-pub(crate) fn report_boundary(
-    report: &CommandReport<&str>,
-    directory: &Path,
-    output: &mut impl Write,
-) -> Result<()> {
-    report.publish(directory)?;
-    write_marker(
-        output,
-        crate::foundation::contract::TERMINAL_MARKER_END,
-        report.command_id,
-    )
-}
-fn write_marker(output: &mut impl Write, phase: &[u8], command_id: &str) -> Result<()> {
-    let command_id_bytes = command_id.as_bytes();
-    for (name, field) in [
-        ("code", crate::foundation::contract::TERMINAL_MARKER_CODE),
-        ("name", crate::foundation::contract::TERMINAL_MARKER_NAME),
-        ("phase", phase),
-        ("command id", command_id_bytes),
-    ] {
-        validate_marker_field(name, field)?;
-    }
-    let marker = [
-        b"\x1b]".as_slice(),
-        crate::foundation::contract::TERMINAL_MARKER_CODE,
-        b";".as_slice(),
-        crate::foundation::contract::TERMINAL_MARKER_NAME,
-        b";".as_slice(),
-        phase,
-        b";".as_slice(),
-        command_id_bytes,
-        b"\x1b\\".as_slice(),
-    ]
-    .concat();
-    output
-        .write_all(&marker)
-        .context("failed to write terminal command marker")?;
-    output
-        .flush()
-        .context("failed to flush terminal command marker")
-}
-fn validate_marker_field(name: &str, field: &[u8]) -> Result<()> {
-    if field.contains(&b';') || field.iter().any(u8::is_ascii_control) {
-        bail!("terminal marker {name} contains a control character or semicolon");
+fn emit(stdio: bool, text: &str) -> Result<()> {
+    if !text.is_empty() {
+        let mut terminal = output(stdio)?;
+        terminal.write_all(text.as_bytes())?;
+        terminal.flush()?;
     }
     Ok(())
 }

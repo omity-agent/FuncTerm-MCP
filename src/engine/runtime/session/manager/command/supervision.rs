@@ -2,16 +2,15 @@ use super::super::tab::Tab;
 use super::ManagedCommand;
 use super::settlement::wait_for_resumption;
 use crate::foundation::contract::{CommandOutcome, CommandReport};
-use crate::runtime::session::observation::PathEvents;
+use crate::runtime::session::control::Hub;
 use crate::runtime::session::records::{CommandRecord, remove_record_directory};
 use crate::runtime::session::terminal::{ShellPrompt, Terminal};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use core::time::Duration;
-use std::path::{Path, PathBuf};
 enum Boundary {
     Reported {
-        report: CommandReport<String>,
+        report: CommandReport,
         parent_prompt: Option<Arc<ShellPrompt>>,
     },
     Interrupted(String),
@@ -20,8 +19,7 @@ impl Tab {
     pub(super) fn supervise(
         self: &Arc<Self>,
         terminal: Arc<Terminal>,
-        events: PathEvents,
-        tab_root: PathBuf,
+        hub: Arc<Hub>,
         command: Arc<ManagedCommand>,
     ) {
         let tab = Arc::clone(self);
@@ -29,7 +27,7 @@ impl Tab {
             let observation = tokio::select! {
                 biased;
                 settled = command.wait(Duration::MAX) => settled.map(|()| None),
-                observed = observe_boundary(&command, &terminal, &events, &tab_root) => observed.map(Some),
+                observed = observe_boundary(&command, &terminal, &hub) => observed.map(Some),
             };
             let outcome = match observation {
                 Ok(Some(boundary)) => tab.settle_observed(Arc::clone(&command), boundary).await,
@@ -60,10 +58,10 @@ impl Tab {
                 }
             };
             let command_id = command.id().to_owned();
-            let record=Arc::clone(&command.record);
+            let record = Arc::clone(&command.record);
             drop(command);
             if let Err(error) = tab
-                .cleanup_command_record(record, observed, &terminal, &events)
+                .cleanup_command_record(record, observed, &terminal)
                 .await
             {
                 tracing::error!(%command_id, "failed to clean command record");
@@ -92,7 +90,9 @@ impl Tab {
                     parent_prompt,
                 } => {
                     if let Some(prompt) = parent_prompt {
-                        session.resume_at_prompt(&prompt)?;
+                        session
+                            .hub()
+                            .resume_at_prompt(prompt.frame_id, &prompt.cwd)?;
                     }
                     report
                 }
@@ -100,7 +100,8 @@ impl Tab {
                     session
                         .terminal()
                         .complete_at_prompt(command.id(), &command.capture)?;
-                    match command.read_completion()? {
+                    session.hub().interrupt(command.id());
+                    match command.record.report.get().cloned() {
                         Some(published) => published,
                         None => command.interruption_report(cwd)?,
                     }
@@ -117,13 +118,12 @@ impl Tab {
         record: Arc<CommandRecord>,
         outcome: CommandOutcome,
         terminal: &Terminal,
-        events: &PathEvents,
     ) -> Result<()> {
         if matches!(outcome, CommandOutcome::HandedOff) {
             tokio::select! {
                 biased;
                 stopped = terminal.wait_for_shutdown() => return stopped,
-                released = record.wait_released(events) => released?,
+                () = record.released.cancelled() => {},
             }
         }
         self.with_operation(move |tab| {
@@ -138,8 +138,7 @@ impl Tab {
 async fn observe_boundary(
     command: &ManagedCommand,
     terminal: &Terminal,
-    events: &PathEvents,
-    tab_root: &Path,
+    hub: &Hub,
 ) -> Result<Boundary> {
     command.wait_for_start().await?;
     tokio::select! {
@@ -153,10 +152,13 @@ async fn observe_boundary(
         }
     }
     let report = command
-        .read_completion()?
+        .record
+        .report
+        .get()
+        .cloned()
         .context("completed command did not report its result")?;
     let parent_prompt = if !command.frame.is_root() && report.outcome.exits_shell() {
-        wait_for_resumption(command, terminal, events, tab_root).await?
+        wait_for_resumption(command, terminal, hub).await?
     } else {
         None
     };

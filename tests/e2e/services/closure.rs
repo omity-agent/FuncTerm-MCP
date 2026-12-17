@@ -43,9 +43,17 @@ fn close_and_reader_failure_preserve_history_and_other_tabs() {
     let repeated = run_cli(&["close", "--tab-id", &target.tab_id]);
     assert!(repeated.status.success(), "{repeated:?}");
     let failing = create_tab(&temp_root(), "bun").tab_id;
+    let ordinary = run(
+        &failing,
+        "console.log('before\\x1b]9999;unrelated;end;missing\\x1b\\\\after')",
+        5.0,
+    );
+    let result = wait_for_completion(&ordinary);
+    assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
+    assert!(result.stdout.contains("beforeafter"), "{result:?}");
     let submitted = run(
         &failing,
-        "console.log('BEFORE_READER_FAILURE\\x1b]9999;FuncTerm;start;missing\\x1b\\\\'); await Bun.sleep(30000)",
+        "console.log(`BEFORE_READER_FAILURE\\x1b]9999;${process.env.FUNCTERM_MARKER};start;missing\\x1b\\\\`); await Bun.sleep(30000)",
         0.0,
     );
     let failed = wait_for_completion(&submitted);

@@ -43,21 +43,10 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         CliCommand::InternalCmdPath { startup_directory } => print_result(
             crate::engine::command_state::cmd_search_path(&startup_directory),
         ),
-        CliCommand::InternalClaimCommand {
-            session_root,
-            shell,
-            output_file,
-        } => {
-            let receipt = crate::engine::command_state::claim_command(
-                &session_root,
-                shell,
-                output_file.as_deref(),
-            )?;
-            if output_file.is_some() {
-                Ok(())
-            } else {
-                print_result(Ok(receipt))
-            }
+        CliCommand::InternalClaimCommand => {
+            let receipt = crate::engine::command_state::claim_command()?;
+            print!("{receipt}");
+            Ok(())
         }
         CliCommand::InternalWriteDone {
             command_id,
@@ -67,24 +56,18 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             directory,
             options,
         } => crate::engine::command_state::complete(
-            &crate::foundation::contract::CommandReport {
-                command_id: &command_id,
+            &crate::engine::command_state::Request::Finish {
+                id: command_id,
+                code: exit_code,
                 elapsed: time_consumption,
-                cwd: &cwd,
-                outcome: crate::foundation::contract::CommandOutcome::Returned {
-                    exit_code,
-                    shell_exit: options.session_exit,
-                },
+                cwd,
+                exit: options.session_exit,
             },
             &directory,
             options.stdio,
             options.replay_output,
         ),
-        CliCommand::InternalWriteStart {
-            command_id,
-            directory,
-            stdio,
-        } => crate::engine::command_state::write_start(&command_id, &directory, stdio),
+        CliCommand::InternalReady { stdio } => crate::engine::command_state::ready(stdio),
         CliCommand::Mcp(options) => options.run().await,
         CliCommand::Daemon { command } => {
             let mut settings = config::load()?;

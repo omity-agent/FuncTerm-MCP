@@ -29,7 +29,6 @@ impl Tab {
 impl TabOperation {
     pub(in crate::engine::runtime::session::manager) fn tab_view(&mut self) -> Result<ViewResult> {
         if let Some(session) = self.active_session()? {
-            session.refresh_route()?;
             return Ok(self.remember(&session)?.into_view(true));
         }
         Ok(self.snapshot_view())

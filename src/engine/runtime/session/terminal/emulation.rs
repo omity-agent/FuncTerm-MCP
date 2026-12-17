@@ -1,10 +1,50 @@
+use crate::foundation::environment::environment_name_equals;
 use alloc::sync::Arc;
 use anyhow::{Result, bail};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use parking_lot::Mutex;
 use portable_pty::PtySize;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use wezterm_term::{Alert, AlertHandler, TerminalConfiguration, TerminalSize, color::ColorPalette};
+const PROGRAM: &str = "WezTerm";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const ENVIRONMENT: [(&str, &str); 4] = [
+    ("TERM", "xterm-256color"),
+    ("COLORTERM", "truecolor"),
+    ("TERM_PROGRAM", PROGRAM),
+    ("TERM_PROGRAM_VERSION", VERSION),
+];
+const OUTER_TERMINAL: &[&str] = &[
+    "GHOSTTY_BIN_DIR",
+    "GHOSTTY_RESOURCES_DIR",
+    "ITERM_SESSION_ID",
+    "KITTY_PID",
+    "KITTY_WINDOW_ID",
+    "KONSOLE_VERSION",
+    "LC_TERMINAL",
+    "LC_TERMINAL_VERSION",
+    "STY",
+    "TMUX",
+    "TMUX_PANE",
+    "VTE_VERSION",
+    "WT_SESSION",
+    "XTERM_VERSION",
+    "ZELLIJ",
+    "ZELLIJ_SESSION_NAME",
+];
+pub(in crate::engine::runtime::session) fn configure_environment(
+    variables: &mut Vec<(OsString, OsString)>,
+) {
+    variables.retain(|pair| {
+        !ENVIRONMENT
+            .iter()
+            .map(|entry| entry.0)
+            .chain(OUTER_TERMINAL.iter().copied())
+            .any(|name| environment_name_equals(&pair.0, name))
+    });
+    variables.extend(ENVIRONMENT.map(|(name, value)| (name.into(), value.into())));
+}
 #[derive(Debug, Default)]
 struct EmulatorConfiguration {
     history: AtomicUsize,
@@ -32,8 +72,8 @@ pub(super) fn emulator(size: PtySize, writer: Box<dyn Write + Send>) -> wezterm_
     let model = wezterm_term::Terminal::new(
         dimensions,
         Arc::<EmulatorConfiguration>::clone(&configuration),
-        env!("CARGO_PKG_NAME"),
-        env!("CARGO_PKG_VERSION"),
+        PROGRAM,
+        VERSION,
         writer,
     );
     configuration.history.store(

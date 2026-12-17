@@ -7,7 +7,6 @@ use crate::shell::ShellChoice;
 use anyhow::{Context as _, Result, ensure};
 use clap::{Parser, Subcommand};
 use core::num::NonZeroUsize;
-use core::time::Duration;
 use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version)]
@@ -106,22 +105,15 @@ pub(super) enum CliCommand {
         startup_directory: PathBuf,
     },
     #[command(hide = true)]
-    InternalClaimCommand {
-        #[arg(long)]
-        session_root: PathBuf,
-        # [arg (long , value_parser = ShellChoice :: from_canonical_name)]
-        shell: ShellChoice,
-        #[arg(long)]
-        output_file: Option<PathBuf>,
-    },
+    InternalClaimCommand,
     #[command(hide = true)]
     InternalWriteDone {
         #[arg(long)]
         command_id: String,
         #[arg(long, allow_negative_numbers = true)]
         exit_code: i32,
-        #[arg(long, value_parser = humantime::parse_duration)]
-        time_consumption: Option<Duration>,
+        #[arg(long)]
+        time_consumption: Option<String>,
         #[arg(long)]
         cwd: String,
         #[arg(long)]
@@ -130,11 +122,7 @@ pub(super) enum CliCommand {
         options: CompletionOptions,
     },
     #[command(hide = true)]
-    InternalWriteStart {
-        #[arg(long)]
-        command_id: String,
-        #[arg(long)]
-        directory: PathBuf,
+    InternalReady {
         #[arg(long)]
         stdio: bool,
     },
