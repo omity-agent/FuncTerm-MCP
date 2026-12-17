@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct HttpServer {
     address: SocketAddr,
     cancellation: CancellationToken,
-    task: Option<JoinHandle<Result<()>>>,
+    task: Option<JoinHandle<()>>,
 }
 impl HttpServer {
     pub(crate) async fn bind(settings: Settings, dispatcher: Arc<Dispatcher>) -> Result<Self> {
@@ -53,8 +53,7 @@ impl HttpServer {
         let task = tokio::spawn(async move {
             axum::serve(listener, router)
                 .with_graceful_shutdown(shutdown.cancelled_owned())
-                .await
-                .context("MCP HTTP listener failed")
+                .await;
         });
         tracing::info!(%address, %path, "MCP HTTP listener ready without authentication");
         Ok(Self {
@@ -73,8 +72,7 @@ impl HttpServer {
         let result = task.await;
         self.task.take();
         match result {
-            Ok(Ok(())) => anyhow::anyhow!("MCP HTTP listener stopped unexpectedly"),
-            Ok(Err(error)) => error,
+            Ok(()) => anyhow::anyhow!("MCP HTTP listener stopped unexpectedly"),
             Err(error) => anyhow::Error::new(error).context("MCP HTTP task failed"),
         }
     }
@@ -84,7 +82,7 @@ impl HttpServer {
             tokio::time::timeout(timeout, task)
                 .await
                 .context("MCP HTTP shutdown timed out")?
-                .context("MCP HTTP task failed during shutdown")??;
+                .context("MCP HTTP task failed during shutdown")?;
         }
         self.task.take();
         Ok(())

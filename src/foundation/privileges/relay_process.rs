@@ -6,7 +6,7 @@ use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use portable_pty::PtySize;
 use std::path::Path;
-use windows_spawn::{Command, CreationFlags, ParentProcess, SpawnOptions, Stdio};
+use windows_spawn::{Command, ConsoleMode, ParentProcess, SpawnOptions, Stdio};
 pub(crate) fn spawn(
     executable: &str,
     startup: ShellStartup,
@@ -53,11 +53,9 @@ pub(crate) fn spawn(
     command
         .env_handle(SHELL_JOB_ENV, &shell_job)
         .context("failed to transfer the shell containment Job to its PTY host")?;
-    let options = SpawnOptions::new()
-        .parent_process(&parent)
-        .job(&host_job)
-        .creation_flags(CreationFlags::DETACHED_PROCESS);
+    let options = SpawnOptions::new().parent_process(&parent).job(&host_job);
     let mut child = command
+        .console(ConsoleMode::NoConsole)
         .spawn_with(options)
         .context("failed to launch ordinary PTY host")?;
     let writer = child

@@ -17,6 +17,8 @@ pub(crate) struct Settings {
     pub(crate) diagnostics_filter: String,
     pub(crate) terminal_rows: u16,
     pub(crate) terminal_cols: u16,
+    pub(crate) terminal_cell_width: core::num::NonZeroU16,
+    pub(crate) terminal_cell_height: core::num::NonZeroU16,
     pub(crate) terminal_model_title: String,
     pub(crate) shell_startup_timeout_seconds: f64,
     pub(crate) shell_load_profile: bool,
@@ -160,5 +162,21 @@ fn apply_list_override(name: &str, value: &mut Vec<String>) {
             .filter(|part| !part.is_empty())
             .map(str::to_owned)
             .collect();
+    }
+}
+impl Settings {
+    pub(crate) fn pty_size(&self) -> Result<portable_pty::PtySize> {
+        Ok(portable_pty::PtySize {
+            rows: self.terminal_rows,
+            cols: self.terminal_cols,
+            pixel_width: self
+                .terminal_cols
+                .checked_mul(self.terminal_cell_width.get())
+                .context("terminal width exceeds the PTY pixel range")?,
+            pixel_height: self
+                .terminal_rows
+                .checked_mul(self.terminal_cell_height.get())
+                .context("terminal height exceeds the PTY pixel range")?,
+        })
     }
 }

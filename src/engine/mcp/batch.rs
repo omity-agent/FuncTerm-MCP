@@ -66,6 +66,21 @@ where
         async move { T::output(dispatched?.await?) }
     });
     let results = futures_util::future::join_all(operations).await;
+    if results.iter().any(|entry| {
+        entry
+            .as_ref()
+            .is_ok_and(|output| !output.document.images.is_empty())
+    }) {
+        let collector = crate::runtime::protocol::time_consumption::current();
+        return tokio::task::spawn_blocking(move || {
+            crate::runtime::protocol::time_consumption::blocking(collector, || {
+                Ok(collection::combine(results))
+            })
+        })
+        .await
+        .map_err(super::internal_error)?
+        .map_err(super::internal_error)?;
+    }
     collection::combine(results)
 }
 pub(super) fn input_error(message: String) -> CallToolResult {

@@ -10,6 +10,8 @@ terminal_rows = 30
 
 # Shell PTY 的默认列数。
 terminal_cols = 120
+terminal_cell_width = 8
+terminal_cell_height = 16
 
 # 初始终端标题。
 terminal_model_title = ""
@@ -128,14 +130,14 @@ max_request_body_bytes = 67108864
 
 # MCP 工具及其参数的描述；描述设为空字符串时不向 MCP 客户端提供该描述。
 [mcp.new_tab]
-description = "打开新的终端标签页。返回 tab_id。Tab 是有状态的持久会话。"
+description = "打开新的终端标签页。返回 tab_id。"
 
 [mcp.new_tab.parameters]
-tabs = ""
+tabs = "Tab 是有状态的持久会话。提示：可通过命令改变 CWD（如 `cd` 命令）"
 
 [mcp.new_tab.item_parameters]
-starting_directory = "初始位置。已有的 Tab 也可通过 run 改变 cwd（如 `cd` 命令）。"
-starting_shell = "启动时使用的交互式命令环境。在 Windows 系统上：Bash 对应 MSYS2 Bash 或 Git Bash；Z shell 不可用；不建议使用 CMD。"
+starting_directory = "初始位置"
+starting_shell = "启动时使用的命令环境。\n在 Windows 系统上：Bash 对应 MSYS2 Bash 或 Git Bash；Z shell 不可用；不建议使用 CMD。"
 elevated = ""
 
 [mcp.manual_write]
@@ -154,7 +156,7 @@ bytes = "要写入的原始字节"
 description = "执行命令。工具会在等待时长结束或命令结束时输出。"
 
 [mcp.run.parameters]
-commands = "向一个或多个不同的 Tab 发送命令"
+commands = "向一个或多个不同的 Tab 发送命令。提示：可通过终端图像协议查看图片"
 wait_timeout = "等待时长，单位为秒。命令不会在时间结束后终止，仍可通过 view 查看后续。"
 
 [mcp.run.item_parameters]

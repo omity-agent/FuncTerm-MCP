@@ -1,40 +1,31 @@
-use crate::runtime::protocol::{CommandOutput, OutputTokenizer, OutputTokens};
+use crate::runtime::protocol::{CommandOutput, OutputTokenizer, RichText};
 use crate::runtime::session::records::CommandRecord;
-use anstream::adapter::StripBytes;
+use crate::runtime::session::terminal::{Sources, StreamDecoder};
 use anyhow::{Context as _, Result, bail, ensure};
-use bytestring::ByteString;
 use encoding_rs::{CoderResult, Decoder};
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
-#[derive(Default)]
 pub(super) struct SeparatedOutput {
     stdout: StreamOutput,
     stderr: StreamOutput,
-    stdout_tokens: OutputTokens,
-    stderr_tokens: OutputTokens,
 }
 struct StreamOutput {
     offset: u64,
     decoder: Decoder,
-    stripper: StripBytes,
-    visible: ByteString,
+    parser: StreamDecoder,
+    visible: RichText,
+    tokens: usize,
     finished: bool,
     failure: Option<String>,
 }
-impl Default for StreamOutput {
-    fn default() -> Self {
+impl SeparatedOutput {
+    pub(super) fn new(sources: &Sources) -> Self {
         Self {
-            offset: 0,
-            decoder: encoding_rs::UTF_8.new_decoder(),
-            stripper: StripBytes::default(),
-            visible: ByteString::new(),
-            finished: false,
-            failure: None,
+            stdout: StreamOutput::new(sources.clone()),
+            stderr: StreamOutput::new(sources.clone()),
         }
     }
-}
-impl SeparatedOutput {
     pub(super) fn read(
         &mut self,
         record: &CommandRecord,
@@ -42,25 +33,36 @@ impl SeparatedOutput {
         finished: bool,
     ) -> Result<(CommandOutput, usize)> {
         self.stdout
-            .refresh(&record.stdout, finished)
+            .refresh(&record.stdout, tokenizer, finished)
             .context("failed to read captured stdout")?;
         self.stderr
-            .refresh(&record.stderr, finished)
+            .refresh(&record.stderr, tokenizer, finished)
             .context("failed to read captured stderr")?;
         let output = CommandOutput::Separated {
             stdout: self.stdout.visible.clone(),
             stderr: self.stderr.visible.clone(),
         };
         let tokens = self
-            .stdout_tokens
-            .count(tokenizer, &self.stdout.visible)
-            .checked_add(self.stderr_tokens.count(tokenizer, &self.stderr.visible))
+            .stdout
+            .tokens
+            .checked_add(self.stderr.tokens)
             .context("combined output token count exceeds the supported range")?;
         Ok((output, tokens))
     }
 }
 impl StreamOutput {
-    fn refresh(&mut self, path: &Path, finished: bool) -> Result<()> {
+    fn new(sources: Sources) -> Self {
+        Self {
+            offset: 0,
+            decoder: encoding_rs::UTF_8.new_decoder(),
+            parser: StreamDecoder::new(sources),
+            visible: RichText::default(),
+            tokens: 0,
+            finished: false,
+            failure: None,
+        }
+    }
+    fn refresh(&mut self, path: &Path, tokenizer: &OutputTokenizer, finished: bool) -> Result<()> {
         if let Some(message) = self.failure.as_deref() {
             bail!("{message}");
         }
@@ -75,15 +77,12 @@ impl StreamOutput {
             self.failure = Some(format!("{error:#}"));
         })?;
         self.finished = finished;
-        let mut fragments = self.stripper.strip_next(decoded.as_bytes()).peekable();
-        if fragments.peek().is_some() {
-            let mut visible = self.visible.as_bytes().to_vec();
-            for fragment in fragments {
-                visible.extend_from_slice(fragment);
+        if !decoded.is_empty() {
+            let previous = self.visible.text.len();
+            self.parser.append(&decoded, &mut self.visible);
+            if self.visible.text.len() != previous {
+                self.tokens = tokenizer.count(&self.visible.text);
             }
-            self.visible = String::from_utf8(visible)
-                .context("ANSI stripping produced invalid UTF-8")?
-                .into();
         }
         Ok(())
     }

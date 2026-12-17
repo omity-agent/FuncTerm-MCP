@@ -1,6 +1,6 @@
 use crate::shell::shims::protected_environment_names;
 use itertools::Itertools as _;
-pub(in crate::shell) struct VariableNamespace(String);
+pub(in crate::shell) struct VariableNamespace(compact_str::CompactString);
 impl VariableNamespace {
     pub(in crate::shell) fn new() -> Self {
         Self(crate::foundation::contract::random_suffix())

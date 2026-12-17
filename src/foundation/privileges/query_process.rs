@@ -20,7 +20,7 @@ pub(crate) fn query(
         Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0},
         System::Threading::WaitForSingleObject,
     };
-    use windows_spawn::{Command, CreationFlags, DropPolicy, ParentProcess, SpawnOptions, Stdio};
+    use windows_spawn::{Command, ConsoleMode, ParentProcess, SpawnOptions, Stdio};
     let helper = std::env::current_exe().context("failed to resolve shell probe helper")?;
     let mut command = Command::new(helper);
     command.arg("internal-query-shell");
@@ -41,9 +41,8 @@ pub(crate) fn query(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut options = SpawnOptions::new()
-        .creation_flags(CreationFlags::NO_WINDOW)
-        .drop_policy(DropPolicy::KillTree);
+    command.console(ConsoleMode::NoWindow).own_process_tree();
+    let mut options = SpawnOptions::new();
     let parent;
     if identity.needs_normal_host() {
         parent = ParentProcess::from_handle(super::access_token::normal_parent()?)?;

@@ -31,6 +31,7 @@ float_arithmetic = "allow"
 implicit_return = "allow"
 inline_modules = "allow"
 integer_division_remainder_used = "allow"
+large_enum_variant = "allow"
 many_single_char_names = "allow"
 min_ident_chars = "allow"
 missing_docs_in_private_items = "allow"
@@ -93,82 +94,114 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-anstream = { git = "https://github.com/rust-cli/anstyle", default-features = false }
-anyhow = { git = "https://github.com/dtolnay/anyhow", public = true }
-axum = { version = "*", default-features = false, features = [
+anyhow = { version = "*", public = true }
+axum = { git = "https://github.com/tokio-rs/axum", default-features = false, features = [
     "http1",
     "tokio",
 ] }
 base64-turbo = "*"
-blake3 = "*"
-bon = { git = "https://github.com/elastio/bon" }
+blake3 = { git = "https://github.com/BLAKE3-team/BLAKE3" }
+bon = { git = "https://github.com/elastio/bon", default-features = false }
 bytestring = { git = "https://github.com/actix/actix-net", features = [
     "serde",
+    "simd",
+    "std",
 ] }
 clap = { git = "https://github.com/clap-rs/clap", features = [
     "derive",
-    "deprecated",
-    "string",
     "wrap_help",
 ], public = true }
-dashmap = "*"
-encoding_rs = "*"
-event-listener = "*"
-fs-err = "*"
-futures-util = { version = "*", features = ["sink"] }
-humantime = "*"
-interprocess = { version = "*", features = ["tokio"] }
+compact_str = { version = "*", default-features = false }
+dashmap = { git = "https://github.com/xacrimon/dashmap", features = [
+    "inline-more",
+] }
+encoding_rs = { git = "https://github.com/hsivonen/encoding_rs", features = [
+    "simd-accel",
+] }
+event-listener = { git = "https://github.com/smol-rs/event-listener" }
+fs-err = { git = "https://github.com/andrewhickman/fs-err" }
+futures-util = { version = "*", default-features = false, features = [
+    "alloc",
+    "sink",
+] }
+humantime = { git = "https://github.com/chronotope/humantime" }
+image = { version = "*", default-features = false, features = [
+    "bmp",
+    "png",
+    "rayon",
+] }
+interprocess = { git = "https://github.com/kotauskas/interprocess", features = [
+    "tokio",
+] }
 itertools = "*"
-mimalloc = { git = "https://github.com/microsoft/mimalloc", default-features = false }
-named-lock = "*"
-nanoid = "*"
-notify = "*"
-parking_lot = "*"
+mimalloc = { git = "https://github.com/microsoft/mimalloc", default-features = false, features = [
+    "opt_arch",
+] }
+miniz_oxide = { version = "*", features = ["simd"] }
+named-lock = { git = "https://github.com/oblique/named-lock" }
+nanoid = { git = "https://github.com/mrdimidium/nanoid", features = [
+    "compact_str",
+] }
+notify = { git = "https://github.com/notify-rs/notify" }
+parking_lot = { version = "*", features = ["nightly"] }
 portable-pty = { git = "https://github.com/wezterm/wezterm" }
 rmp-serde = "*"
 rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", default-features = false, features = [
-    "server",
     "macros",
     "transport-io",
     "transport-streamable-http-server",
 ] }
-schemars = "*"
 same-file = "*"
-serde = { version = "*", features = ["derive", "unstable"] }
-serde_bytes = "*"
+schemars = "*"
+semver = { git = "https://github.com/dtolnay/semver" }
+serde = { version = "*", features = ["derive", "rc"] }
+serde_bytes = { git = "https://github.com/serde-rs/bytes" }
 shell-words = "*"
-sonic-rs = { git = "https://github.com/cloudwego/sonic-rs" }
-strum = { version = "*", features = ["derive"] }
-sugar_path = "*"
+sonic-rs = { git = "https://github.com/cloudwego/sonic-rs", features = [
+    "avx512",
+] }
+strum = { git = "https://github.com/Peternator7/strum", features = ["derive"] }
+sugar_path = { git = "https://github.com/hyf0/sugar_path" }
 sysinfo = { git = "https://github.com/GuillaumeGomez/sysinfo", default-features = false, features = [
     "system",
 ] }
-tempfile = "*"
-thiserror = { git = "https://github.com/dtolnay/thiserror" }
+tempfile = { git = "https://github.com/Stebalien/tempfile" }
+thiserror = "*"
 tokio = { version = "*", features = [
     "macros",
-    "rt-multi-thread",
+    "net",
+    "parking_lot",
+    "rt",
     "sync",
     "time",
 ] }
-tokio-serde = { version = "*", features = ["messagepack"] }
+tokio-serde = { git = "https://github.com/carllerche/tokio-serde", features = [
+    "messagepack",
+] }
 tokio-util = { version = "*", features = ["codec", "rt"] }
 toktok-rs = { git = "https://github.com/vectorize-io/toktok" }
-toml = "*"
-tracing = { git = "https://github.com/tokio-rs/tracing" }
-tracing-subscriber = { git = "https://github.com/tokio-rs/tracing", features = [
-    "env-filter",
+toml = { git = "https://github.com/toml-rs/toml", default-features = false, features = [
+    "fast_hash",
+    "parse",
+    "serde",
 ] }
-semver = { git = "https://github.com/dtolnay/semver" }
-wezterm-escape-parser = { git = "https://github.com/wezterm/wezterm" }
+tracing = { version = "*", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "*", default-features = false, features = [
+    "env-filter",
+    "fmt",
+    "parking_lot",
+    "smallvec",
+    "tracing-log",
+] }
+wezterm-escape-parser = { version = "*", git = "https://github.com/wezterm/wezterm" }
 wezterm-term = { git = "https://github.com/wezterm/wezterm" }
 which = "*"
 
 [target.'cfg(unix)'.dependencies]
-kill_tree = "*"
-exacl = "*"
+exacl = { git = "https://github.com/byllyfish/exacl" }
+kill_tree = { git = "https://github.com/oneofthezombies/kill-tree" }
 nix = { version = "*", features = ["user"] }
-privdrop = "*"
+privdrop = { git = "https://github.com/jedisct1/rust-privdrop" }
 rustix = { version = "*", features = ["process"] }
 tokio = { version = "*", features = ["io-util", "process"] }
 
@@ -176,11 +209,9 @@ tokio = { version = "*", features = ["io-util", "process"] }
 gpuviewer-core = { git = "https://github.com/singhpratech/gpuviewer", default-features = false, features = [
     "wddm",
 ] }
-os_pipe = "*"
+os_pipe = { git = "https://github.com/oconnor663/os_pipe.rs" }
 widestring = "*"
-windows-spawn = "*"
-windows-registry = { git = "https://github.com/microsoft/windows-rs" }
-windows = { git = "https://github.com/microsoft/windows-rs", features = [
+windows = { version = "*", default-features = false, features = [
     "Win32_Security_Authorization",
     "Win32_System_Console",
     "Win32_System_Environment",
@@ -188,17 +219,21 @@ windows = { git = "https://github.com/microsoft/windows-rs", features = [
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows-registry = { git = "https://github.com/microsoft/windows-rs" }
+windows-spawn = { git = "https://github.com/P4suta/windows-spawn" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpuviewer-core = { git = "https://github.com/singhpratech/gpuviewer", default-features = false, features = [
     "nvidia",
 ] }
 
-[patch.crates-io]
-anyhow = { git = "https://github.com/dtolnay/anyhow" }
-
 [dev-dependencies]
-kill_tree = "*"
-process_control = { git = "https://github.com/dylni/process_control" }
-reqwest = { version = "*", default-features = false, features = ["blocking"] }
+kill_tree = { git = "https://github.com/oneofthezombies/kill-tree" }
+process_control = { git = "https://github.com/dylni/process_control", features = [
+    "parking_lot",
+] }
+reqwest = { git = "https://github.com/seanmonstar/reqwest", default-features = false, features = [
+    "blocking",
+] }
 sse-parse = { git = "https://github.com/hey-jj/sse-parse" }
+tokio = { version = "*", features = ["io-util"] }

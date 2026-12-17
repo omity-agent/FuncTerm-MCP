@@ -1,5 +1,8 @@
 use super::interface::{self, Args, CliCommand, DaemonCommand, print_result};
-use crate::foundation::config::{self, wait_timeout_from_seconds};
+use crate::foundation::{
+    config::{self, wait_timeout_from_seconds},
+    privileges,
+};
 use crate::runtime::protocol::{EnvironmentSnapshot, KeyboardInput, Request};
 use crate::runtime::service_control;
 use anyhow::{Context as _, Result};
@@ -14,22 +17,18 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         CliCommand::InternalEnsureShims { directory } => {
             crate::shell::shims::ensure_directory(&directory)
         }
+        CliCommand::InternalReadGraphic { request } => privileges::medium::serve(&request),
         CliCommand::InternalLaunchDaemon => crate::runtime::client::run_daemon_launcher(),
         CliCommand::InternalRunDaemon => crate::runtime::daemon::run(config::load()?).await,
         #[cfg(unix)]
-        CliCommand::InternalRunShell { uid, command } => {
-            crate::foundation::privileges::run_shell(uid, &command)
-        }
+        CliCommand::InternalRunShell { uid, command } => privileges::run_shell(uid, &command),
         #[cfg(windows)]
         CliCommand::InternalQueryShell {
             require_ordinary,
             command,
         } => {
-            return crate::foundation::privileges::query_process::execute(
-                &command,
-                require_ordinary,
-            )
-            .map(crate::shim::process_exit);
+            return privileges::query_process::execute(&command, require_ordinary)
+                .map(crate::shim::process_exit);
         }
         #[cfg(windows)]
         CliCommand::InternalPtyHost {
@@ -38,13 +37,8 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             starting_directory,
             command,
         } => {
-            return crate::foundation::privileges::stream_host::run(
-                rows,
-                cols,
-                &starting_directory,
-                command,
-            )
-            .map(crate::shim::process_exit);
+            return privileges::stream_host::run(rows, cols, &starting_directory, command)
+                .map(crate::shim::process_exit);
         }
         #[cfg(windows)]
         CliCommand::InternalCmdPath { startup_directory } => print_result(

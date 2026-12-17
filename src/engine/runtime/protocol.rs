@@ -1,7 +1,8 @@
 use crate::shell::ShellChoice;
-use bytestring::ByteString;
+mod media;
 use core::num::NonZeroUsize;
 use core::time::Duration;
+pub(crate) use media::{Attachment, Picture, Protocol, Raster, RichText};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 mod emission;
@@ -56,7 +57,7 @@ pub(crate) enum KeyboardInput {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) enum Response {
     Ok {
-        payload: Payload,
+        payload: Box<Payload>,
         processing: Option<time_consumption::ProcessingTime>,
     },
     Rejected {
@@ -121,7 +122,7 @@ pub(crate) struct CommandSnapshot {
 pub(crate) enum ViewResult {
     Tab {
         shell: ShellView,
-        screen: ByteString,
+        screen: RichText,
         note: String,
     },
     Command {

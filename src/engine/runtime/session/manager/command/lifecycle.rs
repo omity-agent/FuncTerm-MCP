@@ -135,13 +135,13 @@ impl ManagedCommand {
         finished: bool,
     ) -> Result<CommandSnapshot> {
         let (output, tokens) = if let Some(output) = self.capture.output()? {
-            let count = state.terminal_tokens.count(&self.tokenizer, &output);
+            let count = state.terminal_tokens.count(&self.tokenizer, &output.text);
             let captured = CommandOutput::Terminal { output };
             (captured, count)
         } else {
             state
                 .separated
-                .get_or_insert_default()
+                .get_or_insert_with(|| SeparatedOutput::new(&self.capture.sources))
                 .read(&self.record, &self.tokenizer, finished)?
         };
         let elapsed = if finished {

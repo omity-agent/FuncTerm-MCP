@@ -1,10 +1,10 @@
 use super::super::shell_session::ShellSession;
+use crate::runtime::protocol::RichText;
 use crate::runtime::protocol::{ShellView, ViewResult};
 use anyhow::Result;
-use bytestring::ByteString;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::engine::runtime::session::manager) struct TabSnapshot {
-    screen: ByteString,
+    screen: RichText,
     cwd: String,
     title: String,
     shell_type: crate::shell::ShellChoice,
@@ -14,8 +14,11 @@ impl TabSnapshot {
     pub(super) fn from_session(session: &ShellSession) -> Result<Self> {
         let cwd = crate::foundation::filesystem::path_text(&session.cwd(), "cwd")?;
         let current_screen = session.screen_contents();
-        let screen = if current_screen.is_empty() {
-            cwd.clone().into()
+        let screen = if current_screen.text.is_empty() {
+            RichText {
+                text: cwd.clone().into(),
+                images: Vec::new(),
+            }
         } else {
             current_screen
         };

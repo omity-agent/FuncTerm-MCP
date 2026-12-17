@@ -1,4 +1,4 @@
-use super::{CommandView, OutputPresentation, Payload, ShellView, ViewResult};
+use super::{Attachment, CommandOutput, CommandView, Payload, RichText, ShellView, ViewResult};
 impl Payload {
     pub(crate) fn into_plain_text(self) -> String {
         match self {
@@ -22,13 +22,13 @@ impl ViewResult {
                 shell,
                 screen,
                 note,
-            } => tab_plain_text(&shell, &screen, &note, include_alive),
+            } => tab_document(&shell, &screen, &note, include_alive).replay(),
             Self::Command {
                 shell,
                 command,
                 note,
                 end_reason: _,
-            } => command_plain_text(&shell, &command, &note, include_alive, command_id),
+            } => command_document(&shell, &command, &note, include_alive, command_id).replay(),
         }
     }
 }
@@ -42,30 +42,65 @@ pub(crate) fn line_terminated(mut text: String) -> String {
 pub(crate) fn tab_created_plain_text(tab_id: &str) -> String {
     element("TAB_ID", tab_id)
 }
-pub(crate) fn tab_plain_text(
+#[derive(Default)]
+pub(crate) struct Document {
+    pub(crate) text: String,
+    pub(crate) images: Vec<Attachment>,
+}
+impl Document {
+    fn append(&mut self, tag: &str, stream: &RichText) {
+        let offset = append_element(&mut self.text, tag, &stream.text);
+        self.images.extend(
+            stream
+                .images
+                .iter()
+                .map(|item| item.in_document(&stream.text, offset)),
+        );
+    }
+    fn replay(self) -> String {
+        if self.images.is_empty() {
+            return self.text;
+        }
+        let mut rendered = String::new();
+        let mut start = 0;
+        for item in self.images {
+            rendered.push_str(self.text.get(start..item.offset).unwrap());
+            item.picture.replay(&mut rendered);
+            start = item.next_text_offset();
+        }
+        rendered.push_str(self.text.get(start..).unwrap());
+        rendered
+    }
+}
+pub(crate) fn tab_document(
     shell: &ShellView,
-    screen: &str,
+    screen: &RichText,
     note: &str,
     include_alive: bool,
-) -> String {
-    let mut text = String::new();
-    append_element(&mut text, "SHELL", &shell_text(shell, include_alive));
-    append_element(&mut text, "SCREEN", screen);
-    append_element(&mut text, "NOTE", note);
-    text
+) -> Document {
+    let mut doc = Document::default();
+    append_element(&mut doc.text, "SHELL", &shell_text(shell, include_alive));
+    doc.append("SCREEN", screen);
+    append_element(&mut doc.text, "NOTE", note);
+    doc
 }
-pub(crate) fn command_plain_text(
+pub(crate) fn command_document(
     shell: &ShellView,
     command: &CommandView,
     note: &str,
     include_alive: bool,
     command_id: Option<&str>,
-) -> String {
+) -> Document {
     let mut text = String::new();
     append_element(&mut text, "SHELL", &shell_text(shell, include_alive));
-    append_element(&mut text, "COMMAND", &command_text(command, command_id));
+    let mut body = command_text(command, command_id);
+    let offset = append_element(&mut text, "COMMAND", &body.text);
+    for item in &mut body.images {
+        item.offset += offset;
+    }
     append_element(&mut text, "NOTE", note);
-    text
+    body.text = text;
+    body
 }
 fn shell_text(shell: &ShellView, include_alive: bool) -> String {
     let presentation = shell.presentation(include_alive);
@@ -79,37 +114,45 @@ fn shell_text(shell: &ShellView, include_alive: bool) -> String {
     append_element(&mut text, "IDLE", &presentation.idle.to_string());
     text
 }
-fn command_text(command: &CommandView, command_id: Option<&str>) -> String {
+fn command_text(command: &CommandView, command_id: Option<&str>) -> Document {
     let presentation = command.presentation(command_id);
     let exit_code = presentation
         .exit_code
         .map_or_else(String::new, |code| code.to_string());
-    let mut text = String::new();
+    let mut doc = Document::default();
     if let Some(id) = presentation.command_id {
-        append_element(&mut text, "COMMAND_ID", id);
+        append_element(&mut doc.text, "COMMAND_ID", id);
     }
-    match presentation.output {
-        OutputPresentation::Separated { stdout, stderr } => {
-            append_element(&mut text, "STDOUT", stdout);
-            append_element(&mut text, "STDERR", stderr);
+    #[expect(
+        clippy::pattern_type_mismatch,
+        reason = "borrow rich output to preserve attachment offsets"
+    )]
+    match &command.output {
+        CommandOutput::Separated { stdout, stderr } => {
+            doc.append("STDOUT", stdout);
+            doc.append("STDERR", stderr);
         }
-        OutputPresentation::Terminal { output } => append_element(&mut text, "OUTPUT", output),
+        CommandOutput::Terminal { output } => doc.append("OUTPUT", output),
     }
     append_element(
-        &mut text,
+        &mut doc.text,
         "TOTAL_OUTPUT_TOKENS",
         &presentation.total_output_tokens.to_string(),
     );
-    append_element(&mut text, "EXIT_CODE", &exit_code);
+    append_element(&mut doc.text, "EXIT_CODE", &exit_code);
     append_element(
-        &mut text,
+        &mut doc.text,
         "TIME_CONSUMPTION",
         &super::time_consumption::adaptive(command.time_consumption),
     );
-    append_element(&mut text, "FINISHED", &presentation.finished.to_string());
-    text
+    append_element(
+        &mut doc.text,
+        "FINISHED",
+        &presentation.finished.to_string(),
+    );
+    doc
 }
-fn append_element(text: &mut String, tag: &str, content: &str) {
+fn append_element(text: &mut String, tag: &str, content: &str) -> usize {
     let name: String = tag
         .chars()
         .zip(nanoid::rngs::thread_local(tag.len()))
@@ -127,6 +170,7 @@ fn append_element(text: &mut String, tag: &str, content: &str) {
     text.push('<');
     text.push_str(&name);
     text.push_str(">\n");
+    let offset = text.len();
     if !content.is_empty() {
         text.push_str(content);
         if !content.ends_with('\n') {
@@ -136,6 +180,7 @@ fn append_element(text: &mut String, tag: &str, content: &str) {
     text.push_str("</");
     text.push_str(&name);
     text.push('>');
+    offset
 }
 fn element(tag: &str, content: &str) -> String {
     let mut text = String::new();

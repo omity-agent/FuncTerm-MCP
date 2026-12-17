@@ -17,7 +17,6 @@ use anyhow::{Context as _, Result};
 use core::time::Duration;
 use notify::RecursiveMode;
 use parking_lot::Mutex;
-use portable_pty::PtySize;
 use std::path::Path;
 use std::sync::OnceLock;
 pub(super) struct ShellLauncher {
@@ -121,12 +120,7 @@ impl ShellLauncher {
             self.settings.shell_ignore_style,
             EnvironmentSnapshot::from_variables(variables),
         )?;
-        let size = PtySize {
-            rows: self.settings.terminal_rows,
-            cols: self.settings.terminal_cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        };
+        let size = self.settings.pty_size()?;
         let ready_file = startup.ready_file.clone();
         let spawned =
             spawn_builder::launch(&executable, startup, starting_directory, &identity, size)?;
@@ -144,6 +138,7 @@ impl ShellLauncher {
         let screen = match Terminal::new(
             size,
             &self.settings.terminal_model_title,
+            identity,
             Arc::clone(&writer),
         ) {
             Ok(screen) => screen,

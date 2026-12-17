@@ -1,14 +1,9 @@
-use bytestring::ByteString;
+use super::RichText;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) enum CommandOutput {
-    Separated {
-        stdout: ByteString,
-        stderr: ByteString,
-    },
-    Terminal {
-        output: ByteString,
-    },
+    Separated { stdout: RichText, stderr: RichText },
+    Terminal { output: RichText },
 }
 #[derive(Debug, Serialize, rmcp::schemars::JsonSchema)]
 #[serde(untagged)]
@@ -28,8 +23,8 @@ impl CommandOutput {
     )]
     pub(crate) const fn is_empty(&self) -> bool {
         match self {
-            Self::Separated { stdout, stderr } => stdout.is_empty() && stderr.is_empty(),
-            Self::Terminal { output } => output.is_empty(),
+            Self::Separated { stdout, stderr } => stdout.text.is_empty() && stderr.text.is_empty(),
+            Self::Terminal { output } => output.text.is_empty(),
         }
     }
     #[expect(
@@ -38,8 +33,13 @@ impl CommandOutput {
     )]
     pub(crate) fn presentation(&self) -> OutputPresentation<'_> {
         match self {
-            Self::Separated { stdout, stderr } => OutputPresentation::Separated { stdout, stderr },
-            Self::Terminal { output } => OutputPresentation::Terminal { output },
+            Self::Separated { stdout, stderr } => OutputPresentation::Separated {
+                stdout: &stdout.text,
+                stderr: &stderr.text,
+            },
+            Self::Terminal { output } => OutputPresentation::Terminal {
+                output: &output.text,
+            },
         }
     }
 }

@@ -69,6 +69,10 @@ pub(super) enum CliCommand {
     #[command(hide = true)]
     InternalLaunchDaemon,
     #[command(hide = true)]
+    InternalReadGraphic {
+        request: String,
+    },
+    #[command(hide = true)]
     InternalRunDaemon,
     #[cfg(unix)]
     #[command(hide = true)]

@@ -70,7 +70,7 @@ impl ShellSession {
     pub(super) fn set_cwd(&self, cwd: PathBuf) {
         *self.cwd.lock() = cwd;
     }
-    pub(super) fn screen_contents(&self) -> bytestring::ByteString {
+    pub(super) fn screen_contents(&self) -> crate::runtime::protocol::RichText {
         self.screen.contents()
     }
     pub(super) fn title(&self) -> String {

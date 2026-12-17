@@ -1,12 +1,12 @@
 use super::rendering::CommandScreen;
+use crate::runtime::protocol::RichText;
 use alloc::sync::Arc;
 use anyhow::Result;
-use bytestring::ByteString;
 use parking_lot::Mutex;
 pub(super) enum RenderedOutput {
     Pending(Arc<Mutex<CommandScreen>>),
     Active(Arc<Mutex<CommandScreen>>),
-    Frozen(ByteString),
+    Frozen(RichText),
 }
 impl RenderedOutput {
     pub(super) const fn new(screen: Arc<Mutex<CommandScreen>>) -> Self {
@@ -24,13 +24,13 @@ impl RenderedOutput {
         *self = Self::Active(Arc::clone(screen));
         Ok(())
     }
-    pub(super) fn contents(&self) -> Result<ByteString> {
+    pub(super) fn contents(&self) -> Result<RichText> {
         #[expect(
             clippy::pattern_type_mismatch,
             reason = "borrow the live screen or frozen output without moving it"
         )]
         match self {
-            Self::Pending(_) => Ok(ByteString::new()),
+            Self::Pending(_) => Ok(RichText::default()),
             Self::Active(screen) => screen.lock().contents(),
             Self::Frozen(output) => Ok(output.clone()),
         }
@@ -41,7 +41,7 @@ impl RenderedOutput {
     )]
     pub(super) fn finish(&mut self) -> Result<()> {
         let output = match self {
-            Self::Pending(_) => ByteString::new(),
+            Self::Pending(_) => RichText::default(),
             Self::Active(screen) => screen.lock().finish()?,
             Self::Frozen(_) => return Ok(()),
         };

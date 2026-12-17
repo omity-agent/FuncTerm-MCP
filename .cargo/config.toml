@@ -1,2 +1,5 @@
+[profile.dev]
+rustflags = ["-C", "target-cpu=native"]
+
 [unstable]
 build-std = []

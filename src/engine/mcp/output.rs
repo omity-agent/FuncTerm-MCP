@@ -1,6 +1,6 @@
 use crate::runtime::protocol::{
     CommandPresentation, EndReason, Payload, ShellPresentation, ViewResult,
-    format::{command_plain_text, tab_created_plain_text, tab_plain_text},
+    format::{Document, command_document, tab_created_plain_text, tab_document},
 };
 use anyhow::{Result, bail, ensure};
 use rmcp::serde_json::Value;
@@ -53,7 +53,7 @@ pub(super) struct ViewOutput<'payload> {
     pub(super) note: &'payload str,
 }
 pub(super) struct EntryOutput {
-    pub(super) text: String,
+    pub(super) document: Document,
     pub(super) value: Value,
 }
 pub(super) fn new_tab(payload: Payload) -> Result<EntryOutput> {
@@ -61,7 +61,10 @@ pub(super) fn new_tab(payload: Payload) -> Result<EntryOutput> {
         bail!("daemon returned a response other than TabCreated");
     };
     tool_result(
-        tab_created_plain_text(&tab_id),
+        Document {
+            text: tab_created_plain_text(&tab_id),
+            images: Vec::new(),
+        },
         &NewTabOutput { tab_id: &tab_id },
     )
 }
@@ -77,10 +80,10 @@ pub(super) fn manual_write(payload: Payload) -> Result<EntryOutput> {
         bail!("daemon returned a response other than a keyboard write with a Tab view");
     };
     tool_result(
-        tab_plain_text(&shell, &screen, &note, false),
+        tab_document(&shell, &screen, &note, false),
         &ManualWriteOutput {
             shell: shell.presentation(false),
-            screen: &screen,
+            screen: &screen.text,
             note: &note,
         },
     )
@@ -104,7 +107,7 @@ pub(super) fn run(payload: Payload) -> Result<EntryOutput> {
         "command was stopped after a runtime failure"
     );
     tool_result(
-        command_plain_text(&shell, &command, &note, false, Some(&command_id)),
+        command_document(&shell, &command, &note, false, Some(&command_id)),
         &RunOutput {
             shell: shell.presentation(false),
             command: command.presentation(Some(&command_id)),
@@ -122,10 +125,10 @@ pub(super) fn view(payload: Payload) -> Result<EntryOutput> {
             screen,
             note,
         } => tool_result(
-            tab_plain_text(&shell, &screen, &note, true),
+            tab_document(&shell, &screen, &note, true),
             &ViewOutput {
                 shell: shell.presentation(true),
-                screen: Some(&screen),
+                screen: Some(&screen.text),
                 command: None,
                 note: &note,
             },
@@ -141,7 +144,7 @@ pub(super) fn view(payload: Payload) -> Result<EntryOutput> {
                 "command was stopped after a runtime failure"
             );
             tool_result(
-                command_plain_text(&shell, &command, &note, true, None),
+                command_document(&shell, &command, &note, true, None),
                 &ViewOutput {
                     shell: shell.presentation(true),
                     screen: None,
@@ -152,10 +155,12 @@ pub(super) fn view(payload: Payload) -> Result<EntryOutput> {
         }
     }
 }
-fn tool_result<T>(text: String, structured_content: &T) -> Result<EntryOutput>
+fn tool_result<T>(document: Document, structured_content: &T) -> Result<EntryOutput>
 where
     T: Serialize + ?Sized,
 {
-    let value = rmcp::serde_json::to_value(structured_content)?;
-    Ok(EntryOutput { text, value })
+    Ok(EntryOutput {
+        document,
+        value: rmcp::serde_json::to_value(structured_content)?,
+    })
 }

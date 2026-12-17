@@ -1,8 +1,18 @@
 use super::emulation;
 use anyhow::{Context as _, Result, ensure};
-use bytestring::ByteString;
+mod catalog;
+mod graphics;
+mod inline;
+mod kitty;
+mod layout;
+mod sources;
+mod streams;
+mod tiles;
+use crate::runtime::protocol::RichText;
+use graphics::Graphics;
 use portable_pty::PtySize;
-use std::io::Write;
+pub(in crate::engine::runtime::session) use sources::Sources;
+pub(in crate::engine::runtime::session) use streams::StreamDecoder;
 use wezterm_escape_parser::{
     Action, CSI,
     csi::{Edit, EraseInDisplay},
@@ -12,17 +22,22 @@ use wezterm_term::{CellRef, Line, StableRowIndex};
 pub(super) struct CommandScreen {
     pub(super) model: wezterm_term::Terminal,
     start: Option<(StableRowIndex, usize)>,
-    cached_output: Option<ByteString>,
+    cached_output: Option<RichText>,
+    graphics: Graphics,
 }
 impl CommandScreen {
-    pub(super) fn new(size: PtySize, writer: Box<dyn Write + Send>) -> Self {
+    pub(super) fn capture_sources(&mut self, separate: bool) -> Sources {
+        self.graphics.sources.capture(separate)
+    }
+    pub(super) fn new(size: PtySize, writer: emulation::PtyResponder, sources: Sources) -> Self {
         Self {
-            model: emulation::emulator(size, writer),
+            model: emulation::emulator(size, Box::new(writer)),
             start: None,
             cached_output: None,
+            graphics: Graphics::new(sources),
         }
     }
-    pub(super) fn apply(&mut self, actions: Vec<Action>) {
+    pub(super) fn apply(&mut self, mut actions: Vec<Action>) {
         self.cached_output = None;
         let reset = matches!(
             actions.last(),
@@ -35,7 +50,18 @@ impl CommandScreen {
                     EraseInDisplay::EraseDisplay
                 ))))
             );
-        self.model.perform_actions(actions);
+        if matches!(
+            actions.last(),
+            Some(Action::KittyImage(_) | Action::Sixel(_) | Action::OperatingSystemCommand(_))
+        ) {
+            let special = actions.pop().unwrap();
+            if !actions.is_empty() {
+                self.model.perform_actions(actions);
+            }
+            drop(self.graphics.perform(&mut self.model, special));
+        } else {
+            self.model.perform_actions(actions);
+        }
         if cleared
             && !self.model.is_alt_screen_active()
             && let Some(start) = self.start.as_mut()
@@ -59,7 +85,7 @@ impl CommandScreen {
         ));
         Ok(())
     }
-    pub(super) fn contents(&mut self) -> Result<ByteString> {
+    pub(super) fn contents(&mut self) -> Result<RichText> {
         let initial = self.start.context("terminal output region is not active")?;
         if let Some(output) = self.cached_output.as_ref() {
             return Ok(output.clone());
@@ -69,21 +95,21 @@ impl CommandScreen {
         } else {
             initial.max((self.model.screen().phys_to_stable_row_index(0), 0))
         };
-        let output: ByteString = self.text(start, true).into();
+        let output = self.text(start, true);
         self.cached_output = Some(output.clone());
         Ok(output)
     }
-    pub(super) fn finish(&mut self) -> Result<ByteString> {
+    pub(super) fn finish(&mut self) -> Result<RichText> {
         let output = self.contents()?;
         self.start = None;
         self.cached_output = None;
         self.model.screen_mut().erase_scrollback();
         Ok(output)
     }
-    pub(super) fn visible_contents(&mut self) -> String {
+    pub(super) fn visible_contents(&mut self) -> RichText {
         self.text((self.model.screen().visible_row_to_stable_row(0), 0), false)
     }
-    fn text(&mut self, start: (StableRowIndex, usize), join_wrapped: bool) -> String {
+    fn text(&mut self, start: (StableRowIndex, usize), join_wrapped: bool) -> RichText {
         let cursor = self.model.cursor_pos();
         let screen = self.model.screen_mut();
         let columns = screen.physical_cols;
@@ -92,6 +118,8 @@ impl CommandScreen {
         let physical = screen.stable_range(&(start.0..end));
         let first = physical.start;
         let mut output = String::new();
+        let mut images = Vec::new();
+        let mut project = self.graphics.placements.projection();
         let mut wrapped = false;
         let mut populated = 0;
         for row in physical {
@@ -110,6 +138,14 @@ impl CommandScreen {
                 }
                 if column >= columns {
                     break;
+                }
+                if let Some(tiles) = cell.attrs().images() {
+                    for tile in tiles {
+                        project(&tile, &mut output, &mut images);
+                    }
+                    if cell.str() == " " {
+                        continue;
+                    }
                 }
                 output.push_str(cell.str());
                 if column < cursor_column {
@@ -130,7 +166,10 @@ impl CommandScreen {
             }
         }
         output.truncate(populated);
-        output
+        RichText {
+            text: output.into(),
+            images,
+        }
     }
 }
 fn line_wraps(line: &mut Line) -> bool {

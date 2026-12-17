@@ -24,9 +24,10 @@ pub(super) fn combine(
     let mut content = Vec::with_capacity(count);
     let mut failed = false;
     for (index, entry) in entries.into_iter().enumerate() {
-        let (mut text, result) = match entry {
+        let (mut text, images, result) = match entry {
             Ok(output) => (
-                output.text,
+                output.document.text,
+                output.document.images,
                 EntryResult::Success {
                     result: output.value,
                 },
@@ -34,13 +35,30 @@ pub(super) fn combine(
             Err(error) => {
                 let RequestRejected(message) = error.downcast().map_err(internal_error)?;
                 failed = true;
-                (message.clone(), EntryResult::Failure { error: message })
+                (
+                    message.clone(),
+                    Vec::new(),
+                    EntryResult::Failure { error: message },
+                )
             }
         };
         if index + 1 < count && !text.ends_with('\n') {
             text.push('\n');
         }
-        content.push(ContentBlock::text(text));
+        if images.is_empty() {
+            content.push(ContentBlock::text(text));
+        } else {
+            let mut start = 0;
+            for image in images {
+                if start < image.offset {
+                    content.push(ContentBlock::text(text.get(start..image.offset).unwrap()));
+                }
+                let encoded = image.picture.raster.png().map_err(internal_error)?;
+                content.push(ContentBlock::image(encoded, "image/png"));
+                start = image.next_text_offset();
+            }
+            content.push(ContentBlock::text(text.get(start..).unwrap()));
+        }
         results.push(result);
     }
     let structured =

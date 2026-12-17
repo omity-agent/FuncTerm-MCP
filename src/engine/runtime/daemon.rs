@@ -120,7 +120,7 @@ fn response_from(
 ) -> Response {
     match result {
         Ok(payload) => Response::Ok {
-            payload,
+            payload: Box::new(payload),
             processing,
         },
         Err(error) => {

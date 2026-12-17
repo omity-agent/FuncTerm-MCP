@@ -78,7 +78,7 @@ impl Child for HostedChild {
 }
 impl ChildKiller for HostedChild {
     fn kill(&mut self) -> io::Result<()> {
-        self.job.terminate(1)
+        self.job.terminate(1).map_err(Into::into)
     }
     fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
         Box::new(TreeKiller(Arc::clone(&self.job)))
@@ -91,7 +91,7 @@ pub(super) fn job_killer(job: Job) -> Box<dyn ChildKiller + Send + Sync> {
 struct TreeKiller(Arc<Job>);
 impl ChildKiller for TreeKiller {
     fn kill(&mut self) -> io::Result<()> {
-        self.0.terminate(1)
+        self.0.terminate(1).map_err(Into::into)
     }
     fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
         Box::new(Self(Arc::clone(&self.0)))

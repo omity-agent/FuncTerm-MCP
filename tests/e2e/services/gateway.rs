@@ -2,6 +2,8 @@
 mod coexistence;
 #[path = "mcp/execution.rs"]
 mod execution;
+#[path = "mcp/presentation/graphics_roundtrip.rs"]
+mod graphics_roundtrip;
 #[path = "mcp/wire/http_peer.rs"]
 mod http_peer;
 #[path = "mcp/input_delivery.rs"]
@@ -12,8 +14,12 @@ mod inspection;
 mod live_output;
 #[path = "mcp/presentation/pagination.rs"]
 mod pagination;
+#[path = "mcp/presentation/placement.rs"]
+mod placement;
 #[path = "mcp/presentation/policy_matrix.rs"]
 mod policy_matrix;
+#[path = "mcp/presentation/resolution.rs"]
+mod resolution;
 #[path = "mcp/wire/stdio_peer.rs"]
 mod wire;
 use itertools::Itertools as _;

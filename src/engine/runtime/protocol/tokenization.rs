@@ -13,7 +13,7 @@ pub(crate) struct OutputTokens {
 impl OutputTokens {
     pub(crate) fn count(&mut self, tokenizer: &OutputTokenizer, text: &ByteString) -> usize {
         if self.text != *text {
-            self.tokens = tokenizer.tokenizer.count(text.as_bytes());
+            self.tokens = tokenizer.count(text);
             self.text = text.clone();
         }
         self.tokens
@@ -26,63 +26,46 @@ impl OutputTokenizer {
                 .with_context(|| format!("failed to initialize output tokenizer {encoding}"))?,
         })
     }
+    pub(crate) fn count(&self, text: &str) -> usize {
+        self.tokenizer.count(text.as_bytes())
+    }
     pub(crate) fn start_at(
         &self,
-        view: ViewResult,
+        mut view: ViewResult,
         start_token: NonZeroUsize,
     ) -> Result<ViewResult> {
-        match view {
+        #[expect(
+            clippy::pattern_type_mismatch,
+            reason = "slice the selected output in place"
+        )]
+        let stream = match &mut view {
             ViewResult::Tab {
-                shell,
                 screen,
-                note,
-            } => Ok(ViewResult::Tab {
-                shell,
-                screen: self.skip_tokens(&screen, start_token)?,
-                note,
-            }),
+                shell: _,
+                note: _,
+            } => screen,
             ViewResult::Command {
-                shell,
-                mut command,
-                note,
-                end_reason,
-            } => {
-                command.output = match command.output {
-                    CommandOutput::Terminal { output } => CommandOutput::Terminal {
-                        output: self.skip_tokens(&output, start_token)?,
-                    },
-                    separated @ CommandOutput::Separated {
-                        stdout: _,
-                        stderr: _,
-                    } => {
-                        if start_token != NonZeroUsize::MIN {
-                            return Err(RequestRejected::new(
-                                "start_token must be 1 for separated stdout/stderr output",
-                            )
-                            .into());
-                        }
-                        separated
-                    }
-                };
-                Ok(ViewResult::Command {
-                    shell,
-                    command,
-                    note,
-                    end_reason,
-                })
-            }
-        }
-    }
-    fn skip_tokens(&self, text: &ByteString, start_token: NonZeroUsize) -> Result<ByteString> {
-        if start_token == NonZeroUsize::MIN {
-            return Ok(text.clone());
-        }
+                command,
+                shell: _,
+                note: _,
+                end_reason: _,
+            } => match &mut command.output {
+                CommandOutput::Terminal { output } => output,
+                CommandOutput::Separated {
+                    stdout: _,
+                    stderr: _,
+                } => {
+                    return Err(RequestRejected::new(
+                        "start_token must be 1 for separated stdout/stderr output",
+                    )
+                    .into());
+                }
+            },
+        };
         let prefix = self
             .tokenizer
-            .truncate(text.as_bytes(), start_token.get() - 1);
-        let suffix = text
-            .get(prefix.bytes..)
-            .context("output tokenizer returned an invalid UTF-8 boundary")?;
-        Ok(text.slice_ref(suffix))
+            .truncate(stream.text.as_bytes(), start_token.get() - 1);
+        stream.skip(prefix.bytes)?;
+        Ok(view)
     }
 }

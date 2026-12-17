@@ -20,14 +20,14 @@ pub(super) fn wait(
         {
             bail!(
                 "shell exited during startup with status {status}; screen: {}",
-                screen.contents().trim()
+                screen.contents().text.trim()
             );
         }
         let published = ready_file.try_exists()?;
         ensure!(
             !screen.closed_during_startup()?,
             "shell terminal closed during startup; screen: {}",
-            screen.contents().trim()
+            screen.contents().text.trim()
         );
         Ok(published)
     });
@@ -43,7 +43,7 @@ pub(super) fn wait(
     ensure!(
         ready,
         "shell did not report startup readiness within {timeout:?}; screen: {}",
-        screen.contents().trim()
+        screen.contents().text.trim()
     );
     Ok(())
 }

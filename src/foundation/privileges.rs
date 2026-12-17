@@ -2,6 +2,7 @@
 mod access_token;
 #[cfg(windows)]
 pub(crate) mod desktop_host;
+pub(crate) mod medium;
 pub(crate) mod query_process;
 #[cfg(windows)]
 mod relay_process;

@@ -10,6 +10,9 @@ struct EmulatorConfiguration {
     history: AtomicUsize,
 }
 impl TerminalConfiguration for EmulatorConfiguration {
+    fn enable_kitty_graphics(&self) -> bool {
+        true
+    }
     fn scrollback_size(&self) -> usize {
         self.history.load(Ordering::Relaxed)
     }

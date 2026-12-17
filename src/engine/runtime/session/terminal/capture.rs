@@ -1,13 +1,14 @@
 use super::{rendering::CommandScreen, transcript::RenderedOutput};
+use crate::runtime::protocol::RichText;
 use crate::runtime::session::observation::wait_until;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail, ensure};
-use bytestring::ByteString;
 use core::time::Duration;
 use event_listener::Event;
 use parking_lot::Mutex;
 use std::time::Instant;
 pub(in crate::engine::runtime::session) struct CommandCapture {
+    pub(in crate::engine::runtime::session) sources: super::Sources,
     state: Mutex<CaptureState>,
     changed: Event,
 }
@@ -31,7 +32,9 @@ impl CommandCapture {
         separate_output: bool,
         screen: Arc<Mutex<CommandScreen>>,
     ) -> Self {
+        let sources = screen.lock().capture_sources(separate_output);
         Self {
+            sources,
             state: Mutex::new(CaptureState {
                 phase: CapturePhase::Pending,
                 title: initial,
@@ -59,7 +62,7 @@ impl CommandCapture {
             CapturePhase::Failed(message) => bail!("{message}"),
         }
     }
-    pub(in crate::engine::runtime::session) fn output(&self) -> Result<Option<ByteString>> {
+    pub(in crate::engine::runtime::session) fn output(&self) -> Result<Option<RichText>> {
         self.state
             .lock()
             .output

@@ -96,7 +96,7 @@ fn current_job_state() -> JobState {
 }
 #[cfg(windows)]
 pub(super) fn spawn_with_shell_parent(service_name: &str) -> Result<()> {
-    use windows_spawn::{CreationFlags, ParentProcess, SpawnOptions, Stdio};
+    use windows_spawn::{ConsoleMode, ParentProcess, SpawnOptions, Stdio};
     let shell_process = crate::foundation::privileges::desktop_host::open()?;
     let parent = ParentProcess::from_handle(shell_process)?;
     let executable = std::env::current_exe().context("failed to locate current executable")?;
@@ -108,10 +108,9 @@ pub(super) fn spawn_with_shell_parent(service_name: &str) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let options = SpawnOptions::new()
-        .parent_process(&parent)
-        .creation_flags(CreationFlags::DETACHED_PROCESS);
+    let options = SpawnOptions::new().parent_process(&parent);
     let _daemon = command
+        .console(ConsoleMode::NoConsole)
         .spawn_with(options)
         .context("failed to spawn detached daemon through Windows shell parent")?;
     Ok(())
