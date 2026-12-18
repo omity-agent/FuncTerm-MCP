@@ -10,15 +10,28 @@ pub(super) fn select(
     environment: &EnvironmentSnapshot,
     identity: &ShellIdentity,
 ) -> Result<PathBuf> {
+    #[cfg(windows)]
+    let mut probed = std::collections::HashSet::new();
     let (version, executable) = candidates
         .unique()
         .filter_map(|path| {
-            let version = probe(&path, cwd, environment, identity)
+            #[cfg(windows)]
+            let alias = super::windows_installations::app_alias(&path)
+                .inspect_err(|error| tracing::debug!(?path, %error, "cannot identify application alias"))
+                .ok()
+                .flatten();
+            #[cfg(windows)]
+            if alias.as_ref().is_some_and(|key| probed.contains(key)) {
+                return None;
+            }
+            let result = probe(&path, cwd, environment, identity)
                 .inspect_err(|error| {
                     tracing::debug!(?path, error = %format_args!("{error:#}"), "PowerShell candidate is unusable");
                 })
                 .ok()?;
-            Some((version, path))
+            #[cfg(windows)]
+            probed.extend(alias);
+            Some((result, path))
         })
         .reduce(|best, candidate| {
             if candidate.0.cmp_precedence(&best.0).is_gt() {

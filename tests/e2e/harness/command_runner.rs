@@ -25,6 +25,7 @@ pub(crate) fn run_cli(arguments: &[&str]) -> Output {
     run_cli_with_env(arguments, &daemon::active_env())
 }
 pub(crate) fn run_cli_with_env(arguments: &[&str], env: &[(String, String)]) -> Output {
+    let _timer = super::Timing::start(arguments.first().copied().unwrap_or("cli"));
     let mut command = Command::new(exe());
     command
         .args(arguments)
@@ -109,7 +110,10 @@ pub(crate) fn wait_for_stdout(
     })
 }
 pub(crate) fn complete_command(tab_id: &str, command: &str) -> CommandResult {
-    wait_for_completion(&run(tab_id, command, 0.0))
+    wait_for_completion(&run(tab_id, command, 10.0))
+}
+pub(crate) fn complete_with_output(tab_id: &str, command: &str, separate: bool) -> CommandResult {
+    wait_for_completion(&run_with_output(tab_id, command, separate, 10.0))
 }
 pub(crate) fn wait_for_completion(accepted: &Output) -> CommandResult {
     let initial = parse_command_result(accepted);

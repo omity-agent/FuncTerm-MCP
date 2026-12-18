@@ -44,6 +44,7 @@ pub(crate) fn locked() -> TestGuard {
     locked_with_env(&[])
 }
 pub(crate) fn locked_with_env(extra_env: &[(&str, &str)]) -> TestGuard {
+    let _timer = super::Timing::start("startup");
     let runtime = temp::TestRuntime::new();
     let service_name = unique_service_name();
     let mut env: Vec<_> = [

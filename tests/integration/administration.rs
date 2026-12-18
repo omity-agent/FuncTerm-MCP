@@ -1,14 +1,10 @@
 use crate::support::{
-    create_tab, create_tab_with_env, locked_with_env, parse_command_result, parse_tab_view, run,
-    run_cli, run_cli_with_env, temp_dir, temp_root,
+    SHELL, create_tab, locked_with_env, parse_command_result, parse_tab_view, run, run_cli,
+    run_cli_with_env, temp_dir, temp_root,
 };
 use core::time::Duration;
 use named_lock::NamedLock;
 use std::thread;
-#[cfg(windows)]
-const SHELL: &str = "powershell";
-#[cfg(unix)]
-const SHELL: &str = "bash";
 #[test]
 fn restart_discards_old_tabs_without_stopping_another_service() {
     let first = locked_with_env(&[]);
@@ -16,7 +12,7 @@ fn restart_discards_old_tabs_without_stopping_another_service() {
     let previous = create_tab(&temp_root(), SHELL);
     let accepted = run(&previous.tab_id, "echo BEFORE_RESTART", 5.0);
     assert_eq!(parse_command_result(&accepted).exit_code, Some(0_i32));
-    let _neighbor_service = locked_with_env(&[]);
+    let neighbor = locked_with_env(&[]);
     let other = create_tab(&temp_root(), SHELL);
     let restarted = run_cli_with_env(&["daemon", "restart"], &first_environment);
     assert!(restarted.status.success(), "{restarted:?}");
@@ -24,21 +20,9 @@ fn restart_discards_old_tabs_without_stopping_another_service() {
     assert!(!unknown.status.success(), "{unknown:?}");
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("unknown id"));
     assert!(parse_tab_view(&run_cli(&["view", &other.tab_id])).alive);
-    let fresh = create_tab_with_env(&temp_root(), SHELL, &first_environment);
-    let recovered = run_cli_with_env(
-        &[
-            "run",
-            &fresh.tab_id,
-            "--command",
-            "echo AFTER_RESTART",
-            "--separate-output",
-            "true",
-            "--wait-timeout",
-            "5",
-        ],
-        &first_environment,
-    );
-    let result = parse_command_result(&recovered);
+    drop(neighbor);
+    let fresh = create_tab(&temp_root(), SHELL);
+    let result = parse_command_result(&run(&fresh.tab_id, "echo AFTER_RESTART", 5.0));
     assert_eq!(result.exit_code, Some(0_i32));
     assert!(result.stdout.contains("AFTER_RESTART"));
 }
@@ -98,10 +82,14 @@ fn stop_terminates_running_commands_and_allows_automatic_startup() {
         "daemon workspace remained after shutdown"
     );
     assert_stopped(guard.service_name());
-    thread::sleep(Duration::from_secs(3));
-    assert!(!marker.exists(), "stopped command continued running");
+    let stopped = std::time::Instant::now();
     let fresh = create_tab(&temp_root(), SHELL);
     assert!(parse_tab_view(&run_cli(&["view", &fresh.tab_id])).alive);
+    thread::sleep(Duration::from_secs(3).saturating_sub(stopped.elapsed()));
+    assert!(
+        !marker.try_exists().unwrap(),
+        "stopped command continued running"
+    );
 }
 fn assert_lifecycle(command: &str, expected: &str) {
     let output = run_cli(&["daemon", command]);

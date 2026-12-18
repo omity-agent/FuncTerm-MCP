@@ -83,8 +83,9 @@ fn mcp_batch_preserves_order_and_isolates_errors() {
 }
 #[test]
 fn mcp_scaled_wait_budget_is_shared_and_timeout_does_not_cancel_commands() {
+    let daemon = Rc::new(crate::support::locked_with_env(&[]));
+    let tabs = core::cell::OnceCell::new();
     for (multiplier, timeout) in [("1", 1.5_f64), ("1.5", 1.0_f64), ("0.5", 3.0_f64)] {
-        let daemon = Rc::new(crate::support::locked_with_env(&[]));
         let mut session = McpSession::on(
             &daemon,
             &[
@@ -95,21 +96,21 @@ fn mcp_scaled_wait_budget_is_shared_and_timeout_does_not_cancel_commands() {
                 "--wait-timeout-max=10",
             ],
         );
-        let [first, second] = create_tabs(&mut session);
-        let ready = session.execute_many(&[&first, &second], "echo BATCH_READY", true, 10.0);
+        let [first, second] = tabs.get_or_init(|| create_tabs(&mut session)).each_ref();
+        let ready = session.execute_many(&[first, second], "echo BATCH_READY", true, 10.0);
         for entry in entries(&ready) {
             assert_finished_output(field(entry, "/result/command"), "/stdout", "BATCH_READY");
         }
         let window = Duration::from_millis(1400)..Duration::from_millis(2800);
         let viewing = Instant::now();
-        session.view(&[(&first, 1), (&second, 1)], timeout);
+        session.view(&[(first, 1), (second, 1)], timeout);
         assert!(window.contains(&viewing.elapsed()));
         #[cfg(windows)]
         let source = "Start-Sleep -Seconds 4\nWrite-Output BATCH_FINISHED";
         #[cfg(not(windows))]
         let source = "sleep 4\necho BATCH_FINISHED";
         let started = Instant::now();
-        let response = session.execute_many(&[&first, &second], source, true, timeout);
+        let response = session.execute_many(&[first, second], source, true, timeout);
         let elapsed = started.elapsed();
         assert!(window.contains(&elapsed), "{elapsed:?}: {response}");
         let queries = entries(&response)

@@ -8,9 +8,7 @@ fn powershell_submissions_preserve_interactive_engine_semantics() {
     let _guard = locked_with_env(&[]);
     for separated in [false, true] {
         let tab = create_tab(&temp_dir("interactive-engine"), "powershell").tab_id;
-        let submit = |source: &str| {
-            crate::support::wait_for_completion(&run_with_output(&tab, source, separated, 0.0))
-        };
+        let submit = |source: &str| crate::support::complete_with_output(&tab, source, separated);
         assert_eq!(submit("$Error.Count").stdout.trim(), "0");
         assert_eq!(
             submit("\"$PSCulture|$PSUICulture\"").stdout.trim(),

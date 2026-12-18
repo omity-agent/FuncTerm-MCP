@@ -58,6 +58,7 @@ pub(crate) fn environment(
     cwd: &Path,
     identity: &ShellIdentity,
 ) -> Result<ManagedEnvironment> {
+    let started = std::time::Instant::now();
     let resolve = |choice: ShellChoice| -> Result<PathBuf> {
         let Some(candidates) = choice.executable_candidates(settings) else {
             return Ok(shim_dir.join(format!(
@@ -113,6 +114,7 @@ pub(crate) fn environment(
     let mut inherited_env = inherited.into_variables();
     inherited_env.retain(|pair| !is_managed_name(&pair.0));
     inherited_env.extend(env);
+    tracing::debug!("FTTIME resolve {}", started.elapsed().as_micros());
     Ok(ManagedEnvironment {
         variables: inherited_env,
         executable,

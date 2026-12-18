@@ -68,6 +68,9 @@ impl McpSession {
         session
     }
     pub(super) fn request(&mut self, method: &str, params: Value) -> Value {
+        let _timer = crate::support::Timing::start(
+            params.get("name").and_then(Value::as_str).unwrap_or(method),
+        );
         self.sequence += 1;
         let message = request_message(method, params, self.sequence);
         self.send(&message);

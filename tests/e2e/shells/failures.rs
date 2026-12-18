@@ -1,6 +1,6 @@
 use crate::support::{
-    complete_command, create_tab, parse_command_id, parse_command_result, parse_tab_view, run,
-    run_cli, run_with_output, temp_dir, wait_for_completion,
+    complete_command, complete_with_output, create_tab, parse_command_id, parse_command_result,
+    parse_tab_view, run, run_cli, temp_dir,
 };
 use core::time::Duration;
 #[test]
@@ -45,7 +45,7 @@ public static class HistorySync {
     assert_eq!(setup.exit_code, Some(0_i32), "{setup:?}");
     for separate in [false, true] {
         let source = "Invoke-MissingExampleCommand";
-        let failed = parse_command_result(&run_with_output(&tab, source, separate, 10.0));
+        let failed = complete_with_output(&tab, source, separate);
         assert_eq!(failed.exit_code, Some(1_i32), "{failed:?}");
         let diagnostic = if separate {
             &failed.stderr
@@ -63,13 +63,11 @@ fn powershell_top_level_return_keeps_state_and_does_not_exit() {
     let _guard = super::matrix::daemon();
     for separated in [false, true] {
         let tab = create_tab(&temp_dir("early-return"), "powershell").tab_id;
-        let output = run_with_output(
+        let returned = complete_with_output(
             &tab,
             "$retained = 42; function f { 'USER_F' }; function Get-Retained { $retained }; return 'RETURN_VALUE'; throw 'UNREACHABLE'",
             separated,
-            0.0,
         );
-        let returned = wait_for_completion(&output);
         assert_eq!(returned.exit_code, Some(0_i32), "{returned:?}");
         assert!(returned.stdout.contains("RETURN_VALUE"), "{returned:?}");
         let next = complete_command(&tab, "f; Get-Retained");
@@ -112,6 +110,7 @@ fn powershell_separated_stdout_preserves_interleaved_write_order() {
 #[test]
 fn background_interpreter_exit_cleans_descendants_without_observation() {
     let _guard = super::matrix::daemon();
+    let mut pending = Vec::new();
     for shell in ["python", "bun"] {
         for code in [0_i32, 37_i32] {
             let cwd = temp_dir("unobserved-exit");
@@ -142,14 +141,17 @@ fn background_interpreter_exit_cleans_descendants_without_observation() {
                 );
                 std::thread::sleep(Duration::from_millis(10));
             }
-            std::thread::sleep(Duration::from_secs(3));
-            assert!(
-                !cwd.join("survived").exists(),
-                "{shell}: descendant outlived the interpreter"
-            );
-            let finished = parse_command_result(&run_cli(&["view", &command_id]));
-            assert_eq!(finished.exit_code, Some(code), "{finished:?}");
-            assert!(!parse_tab_view(&run_cli(&["view", &tab])).alive);
+            pending.push((shell, code, cwd, command_id, tab));
         }
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    for (shell, code, cwd, command_id, tab) in pending {
+        assert!(
+            !cwd.join("survived").try_exists().unwrap(),
+            "{shell}: descendant outlived the interpreter"
+        );
+        let finished = parse_command_result(&run_cli(&["view", &command_id]));
+        assert_eq!(finished.exit_code, Some(code), "{finished:?}");
+        assert!(!parse_tab_view(&run_cli(&["view", &tab])).alive);
     }
 }

@@ -1,6 +1,6 @@
 use crate::support::{
-    complete_command, create_tab, locked_with_env, manual_write, parse_tab_view, run_cli,
-    run_with_output, tagged_content, temp_dir, wait_for_completion,
+    complete_command, complete_with_output, create_tab, locked_with_env, manual_write,
+    parse_tab_view, run_cli, run_with_output, tagged_content, temp_dir, wait_for_completion,
 };
 #[test]
 fn bash_noclobber_preserves_dispatch_and_user_redirections() {
@@ -18,7 +18,7 @@ fn assert_environment_change(change: &str) {
             format!("{change}; printf 'CHANGED\\n'"),
             "printf 'NEXT_COMMAND\\n'; printf 'ERROR_STREAM\\n' >&2".to_owned(),
         ] {
-            let result = wait_for_completion(&run_with_output(&tab, &source, separated, 0.0));
+            let result = complete_with_output(&tab, &source, separated);
             let screen = parse_tab_view(&run_cli(&["view", &tab])).screen;
             assert_eq!(result.exit_code, Some(0_i32), "{result:?}\n{screen}");
             assert!(!screen.contains("command not found"), "{screen}");
@@ -74,7 +74,7 @@ fn window_title_persists_across_commands_and_tab_queries() {
             );
         }
         for command in [source, next] {
-            let accepted = crate::support::run(&tab, command, 0.0);
+            let accepted = crate::support::run(&tab, command, 10.0);
             let id = crate::support::parse_command_id(&accepted);
             assert_eq!(wait_for_completion(&accepted).exit_code, Some(0_i32));
             for response in [run_cli(&["view", &tab]), run_cli(&["view", &id])] {
@@ -93,12 +93,11 @@ fn bash_exit_replays_separated_streams_to_the_screen_once() {
     let _guard = locked_with_env(&[]);
     for separated in [true, false] {
         let tab = create_tab(&temp_dir("exit-streams"), "bash").tab_id;
-        let result = wait_for_completion(&run_with_output(
+        let result = complete_with_output(
             &tab,
             "printf 'LAST_STDOUT\\n'; printf 'LAST_STDERR\\n' >&2; exit 28",
             separated,
-            0.0,
-        ));
+        );
         assert_eq!(result.exit_code, Some(28_i32), "{result:?}");
         assert!(result.stdout.contains("LAST_STDOUT"), "{result:?}");
         assert!(
@@ -164,6 +163,6 @@ fn idle_tab_survives_removal_of_empty_command_root() {
     let record = crate::support::command_directory(&tab, &crate::support::parse_command_id(&first));
     crate::support::wait_for_removal(&record);
     fs_err::remove_dir(record.parent().unwrap()).unwrap();
-    let result = wait_for_completion(&run_with_output(&tab, "echo $value", false, 5.0));
+    let result = complete_with_output(&tab, "echo $value", false);
     assert_eq!(result.stdout.trim(), "42");
 }

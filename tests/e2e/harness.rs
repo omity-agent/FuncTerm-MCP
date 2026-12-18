@@ -14,8 +14,8 @@ mod temp;
 mod test_environment;
 pub(crate) use command::run_cli_with_env;
 pub(crate) use command::{
-    command_view, complete_command, create_tab, create_tab_with_env, exe, manual_write, run,
-    run_cli, run_with_output, tab_view, wait_for_completion, wait_for_stdout,
+    command_view, complete_command, complete_with_output, create_tab, create_tab_with_env, exe,
+    manual_write, run, run_cli, run_with_output, tab_view, wait_for_completion, wait_for_stdout,
 };
 #[cfg(windows)]
 pub(crate) use daemon::locked;
@@ -30,3 +30,15 @@ pub(crate) use process::ChildGuard;
 pub(crate) use temp::{command_directory, tab_directory, temp_dir, temp_root, wait_for_removal};
 pub(crate) use test_environment::apply as apply_test_environment;
 pub(crate) const SHELL: &str = if cfg!(windows) { "powershell" } else { "bash" };
+pub(crate) struct Timing(String, std::time::Instant);
+impl Timing {
+    pub(crate) fn start(name: &str) -> Option<Self> {
+        std::env::var_os("FUNCTERM_TEST_TIMING")
+            .map(|_| Self(name.to_owned(), std::time::Instant::now()))
+    }
+}
+impl Drop for Timing {
+    fn drop(&mut self) {
+        eprintln!("FTTIME {} {}", self.0, self.1.elapsed().as_micros());
+    }
+}

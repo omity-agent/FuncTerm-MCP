@@ -63,6 +63,7 @@ impl ShellLauncher {
         elevated: bool,
         client_environment: EnvironmentSnapshot,
     ) -> Result<Arc<ShellSession>> {
+        let launch = std::time::Instant::now();
         let startup_timeout =
             Duration::try_from_secs_f64(self.settings.shell.startup_timeout_seconds)
                 .context("shell.startup_timeout_seconds must be finite and non-negative")?;
@@ -90,6 +91,7 @@ impl ShellLauncher {
         let route = frame.route(starting_directory.to_path_buf(), None);
         let command_root = temp::tab_commands_directory(tab_root);
         fs_err::create_dir_all(&command_root)?;
+        let prepared = launch.elapsed();
         let managed_environment = shims::environment(
             &self.settings,
             tab_root,
@@ -103,6 +105,7 @@ impl ShellLauncher {
             &managed_environment.executable,
             "executable path",
         )?;
+        let resolved = launch.elapsed();
         let mut variables = managed_environment.variables;
         terminal::configure_environment(&mut variables);
         variables.push((shims::TAB_ID_ENV.into(), tab_id.into()));
@@ -126,6 +129,7 @@ impl ShellLauncher {
         let size = self.settings.terminal.pty_size()?;
         let spawned =
             spawn_builder::launch(&executable, startup, starting_directory, &identity, size)?;
+        let created = launch.elapsed();
         let process_tree = process::ProcessTree::new();
         let mut child = spawned.child;
         let retained_slave = spawned.slave;
@@ -182,6 +186,14 @@ impl ShellLauncher {
                 )
             })
             .inspect_err(|_error| tracing::debug!(shim_dir = %shim_dir.display(), "shell initialization failed"))?;
+        tracing::debug!(
+            "FTLAUNCH {} {} {} {} {}",
+            starting_shell.canonical_name(),
+            prepared.as_micros(),
+            resolved.checked_sub(prepared).unwrap().as_micros(),
+            created.checked_sub(resolved).unwrap().as_micros(),
+            launch.elapsed().checked_sub(created).unwrap().as_micros()
+        );
         Ok(Arc::new(session))
     }
 }

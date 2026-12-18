@@ -18,31 +18,31 @@ pub(crate) struct TabView {
 }
 pub(crate) fn parse_command_result(output: &Output) -> CommandResult {
     let text = checked_stdout(output);
-    let code = element(&text, "EXIT_CODE");
+    let code = element(text, "EXIT_CODE");
     CommandResult {
-        cwd: element(&text, "CWD"),
-        finished: element(&text, "FINISHED").parse().unwrap(),
+        cwd: element(text, "CWD"),
+        finished: element(text, "FINISHED").parse().unwrap(),
         exit_code: (!code.is_empty()).then(|| code.parse().unwrap()),
-        time_consumption: element(&text, "TIME_CONSUMPTION"),
-        stdout: tagged_content(&text, "STDOUT")
-            .or_else(|| tagged_content(&text, "OUTPUT"))
+        time_consumption: element(text, "TIME_CONSUMPTION"),
+        stdout: tagged_content(text, "STDOUT")
+            .or_else(|| tagged_content(text, "OUTPUT"))
             .unwrap_or_default()
             .to_owned(),
-        stderr: tagged_content(&text, "STDERR")
+        stderr: tagged_content(text, "STDERR")
             .unwrap_or_default()
             .trim_end()
             .to_owned(),
     }
 }
 pub(crate) fn parse_command_id(output: &Output) -> String {
-    element(&checked_stdout(output), "COMMAND_ID")
+    element(checked_stdout(output), "COMMAND_ID")
 }
 pub(crate) fn parse_tab_view(output: &Output) -> TabView {
     let text = checked_stdout(output);
     TabView {
-        alive: element(&text, "ALIVE").parse().unwrap(),
-        cwd: element(&text, "CWD"),
-        screen: element(&text, "SCREEN"),
+        alive: element(text, "ALIVE").parse().unwrap(),
+        cwd: element(text, "CWD"),
+        screen: element(text, "SCREEN"),
     }
 }
 #[cfg(windows)]
@@ -57,10 +57,10 @@ pub(crate) fn assert_powershell_primary_prompt(view: &TabView) {
 pub(crate) fn parse_tab_created(output: &Output) -> TabCreated {
     let text = checked_stdout(output);
     TabCreated {
-        tab_id: element(&text, "TAB_ID"),
+        tab_id: element(text, "TAB_ID"),
     }
 }
-fn checked_stdout(output: &Output) -> String {
+fn checked_stdout(output: &Output) -> &str {
     assert!(
         output.status.success(),
         "status: {}\nstdout: {}\nstderr: {}",
@@ -68,7 +68,7 @@ fn checked_stdout(output: &Output) -> String {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8(output.stdout.clone()).unwrap()
+    core::str::from_utf8(&output.stdout).unwrap()
 }
 fn element(text: &str, name: &str) -> String {
     let content = tagged_content(text, name)
