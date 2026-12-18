@@ -62,13 +62,83 @@ pub(crate) fn path_text(path: &Path, role: &str) -> Result<String> {
         .map(str::to_owned)
         .ok_or_else(|| anyhow::anyhow!("{role} is not valid UTF-8: {}", path.display()))
 }
-pub(crate) fn resolve(input: Option<&Path>) -> Result<PathBuf> {
-    if let Some(path) = input.filter(|path| path.is_absolute()) {
-        return Ok(path.to_path_buf());
+use super::{RequestRejected, environment::EnvironmentSnapshot};
+use regex::Regex;
+use std::sync::LazyLock;
+impl EnvironmentSnapshot {
+    pub(crate) fn starting_directory(&self, input: Option<&Path>) -> Result<PathBuf> {
+        let path = match input {
+            Some(path) => match path.to_str() {
+                Some(text) => PathBuf::from(self.expand_path(text)?),
+                None => path.to_path_buf(),
+            },
+            None => PathBuf::new(),
+        };
+        if path.is_absolute() {
+            return Ok(path);
+        }
+        let base = std::env::current_dir().context("failed to locate program working directory")?;
+        Ok(if input.is_some() {
+            base.join(path)
+        } else {
+            base
+        })
     }
-    let base = std::env::current_dir().context("failed to locate program working directory")?;
-    Ok(match input {
-        Some(path) => base.join(path),
-        None => base,
-    })
+    fn expand_path(&self, input: &str) -> Result<String> {
+        static VARIABLES: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+                r"%([^%/\\\x00=]+)%|",
+                r"\$\{([^}/\\\x00=]+)\}|",
+                r"\$((?i:env:)?[A-Za-z_][A-Za-z0-9_]*)"
+            ))
+            .unwrap()
+        });
+        let reject = |name: &str| {
+            RequestRejected::new(format!(
+                "invalid starting_directory {input:?}: {name} is undefined, empty or not valid UTF-8"
+            ))
+        };
+        let mut output = String::with_capacity(input.len());
+        let home = || {
+            std::env::home_dir()
+                .and_then(|path| path.into_os_string().into_string().ok())
+                .ok_or_else(|| reject("home directory"))
+        };
+        let rest = if let Some(suffix) = input.strip_prefix('~')
+            && (suffix.is_empty() || suffix.starts_with(['/', '\\']))
+        {
+            output.push_str(&home()?);
+            suffix
+        } else {
+            input
+        };
+        let mut offset = 0;
+        for captures in VARIABLES.captures_iter(rest) {
+            let token = captures.get(0).unwrap();
+            output.push_str(rest.get(offset..token.start()).unwrap());
+            let (_, [raw]) = captures.extract();
+            let name = match raw.split_once(':') {
+                Some((prefix, key))
+                    if prefix.eq_ignore_ascii_case("env") && token.as_str().starts_with('$') =>
+                {
+                    key
+                }
+                _ => raw,
+            };
+            if let Some(value) = self.value(name) {
+                let text = value
+                    .to_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| reject(name))?;
+                output.push_str(text);
+            } else if raw == "HOME" && token.as_str().starts_with('$') {
+                output.push_str(&home()?);
+            } else {
+                return Err(reject(name).into());
+            }
+            offset = token.end();
+        }
+        output.push_str(rest.get(offset..).unwrap());
+        Ok(output)
+    }
 }

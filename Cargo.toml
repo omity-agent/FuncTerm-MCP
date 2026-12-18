@@ -145,6 +145,7 @@ nanoid = { git = "https://github.com/mrdimidium/nanoid", features = [
 notify = { git = "https://github.com/notify-rs/notify" }
 parking_lot = { version = "*", features = ["nightly"] }
 portable-pty = { git = "https://github.com/wezterm/wezterm" }
+regex = "*"
 rmp-serde = "*"
 rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", default-features = false, features = [
     "macros",

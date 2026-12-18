@@ -132,3 +132,21 @@ pub(crate) enum ViewResult {
         end_reason: EndReason,
     },
 }
+impl Request {
+    pub(crate) fn new_tab(
+        directory: Option<&std::path::Path>,
+        starting_shell: ShellChoice,
+        load_profile: bool,
+        elevated: bool,
+    ) -> anyhow::Result<Self> {
+        let environment = EnvironmentSnapshot::capture();
+        let starting_directory = environment.starting_directory(directory)?;
+        Ok(Self::NewTab {
+            starting_directory,
+            starting_shell,
+            load_profile,
+            elevated,
+            environment,
+        })
+    }
+}

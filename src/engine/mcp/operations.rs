@@ -6,7 +6,7 @@ use super::{
     output::{self, EntryOutput},
 };
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{EnvironmentSnapshot, Payload, Request};
+use crate::runtime::protocol::{Payload, Request};
 use anyhow::Result;
 use core::time::Duration;
 pub(super) use routes::router;
@@ -21,15 +21,12 @@ pub(super) trait Operation {
 impl Operation for NewTabOptions {
     const LIST_PARAMETER: &'static str = "tabs";
     fn request(self, settings: &Settings, _wait_timeout: Duration) -> Result<Request> {
-        let starting_directory =
-            crate::foundation::filesystem::resolve(self.starting_directory_path())?;
-        Ok(Request::NewTab {
-            starting_directory,
-            starting_shell: self.starting_shell,
-            load_profile: settings.shell.load_profile,
-            elevated: self.elevated,
-            environment: EnvironmentSnapshot::capture(),
-        })
+        Request::new_tab(
+            self.starting_directory_path(),
+            self.starting_shell,
+            settings.shell.load_profile,
+            self.elevated,
+        )
     }
     fn output(payload: Payload) -> Result<EntryOutput> {
         output::new_tab(payload)

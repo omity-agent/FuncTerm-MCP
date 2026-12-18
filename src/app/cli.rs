@@ -3,7 +3,7 @@ use crate::foundation::{
     config::{self, wait_timeout_from_seconds},
     privileges,
 };
-use crate::runtime::protocol::{EnvironmentSnapshot, KeyboardInput, Request};
+use crate::runtime::protocol::{KeyboardInput, Request};
 use crate::runtime::service_control;
 use anyhow::{Context as _, Result};
 use base64_turbo::STANDARD;
@@ -97,15 +97,12 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             elevated,
         } => {
             let settings = config::load()?;
-            let request = Request::NewTab {
-                starting_directory: crate::foundation::filesystem::resolve(
-                    starting_directory.as_deref(),
-                )?,
+            let request = Request::new_tab(
+                starting_directory.as_deref(),
                 starting_shell,
-                load_profile: settings.shell.load_profile && !no_profile,
+                settings.shell.load_profile && !no_profile,
                 elevated,
-                environment: EnvironmentSnapshot::capture(),
-            };
+            )?;
             print_result(interface::execute(&settings, request).await)
         }
         CliCommand::ManualWrite {

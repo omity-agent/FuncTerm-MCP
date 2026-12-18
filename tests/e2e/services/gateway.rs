@@ -43,7 +43,13 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
     }
     let mut session = McpSession::new();
     let directory = crate::support::temp_dir("rejected-dispatch");
-    let tabs: Vec<_> = [crate::support::exe(), directory.clone()]
+    #[cfg(windows)]
+    let temp = "%TMP%";
+    #[cfg(unix)]
+    let temp = "${TMPDIR}";
+    let start = std::path::Path::new(temp)
+        .join(directory.strip_prefix(crate::support::temp_root()).unwrap());
+    let tabs: Vec<_> = [crate::support::exe(), start]
         .iter()
         .map(|cwd| json!({"starting_shell": execution::SHELL, "starting_directory": cwd}))
         .collect();

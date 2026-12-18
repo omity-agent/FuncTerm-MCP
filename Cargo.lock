@@ -1260,6 +1260,7 @@ dependencies = [
  "portable-pty",
  "privdrop",
  "process_control",
+ "regex",
  "reqwest",
  "rmcp",
  "rmp-serde",
