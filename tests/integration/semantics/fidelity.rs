@@ -7,7 +7,7 @@ use crate::support::{
 fn powershell_submissions_preserve_interactive_engine_semantics() {
     let _guard = locked_with_env(&[]);
     for separated in [false, true] {
-        let tab = create_tab(&temp_dir("interactive-engine"), "powershell").tab_id;
+        let tab = create_tab(&temp_dir("interactive-engine"), "powershell");
         let submit = |source: &str| crate::support::complete_with_output(&tab, source, separated);
         assert_eq!(submit("$Error.Count").stdout.trim(), "0");
         assert_eq!(
@@ -59,8 +59,7 @@ fn powershell_submissions_preserve_interactive_engine_semantics() {
 #[cfg(windows)]
 #[test]
 fn separated_powershell_preserves_diagnostic_streams() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("diagnostic-streams"), "powershell").tab_id;
+    let (_guard, tab) = crate::support::session("powershell");
     let result = complete_command(
         &tab,
         "Write-Output OUTPUT_ONLY; Write-Warning WARNING_MARKER; Write-Verbose VERBOSE_MARKER -Verbose; Write-Debug DEBUG_MARKER -Debug; Write-Information INFORMATION_MARKER -InformationAction Continue; Write-Warning REDIRECTED_WARNING 3>&1; Write-Error REDIRECTED_ERROR 2>&1; Write-Debug HIDDEN_DEBUG -Debug 5>$null",
@@ -107,7 +106,7 @@ fn terminal_capture_preserves_spacing_and_wide_character_wraps() {
         #[cfg(windows)]
         "powershell",
     ] {
-        let tab = create_tab(&temp_dir("wide-wrap"), shell).tab_id;
+        let tab = create_tab(&temp_dir("wide-wrap"), shell);
         let source = if shell == "powershell" {
             format!(
                 "Write-Output {}",
@@ -130,8 +129,7 @@ fn terminal_capture_preserves_spacing_and_wide_character_wraps() {
 }
 #[test]
 fn separated_output_replaces_malformed_and_incomplete_utf8_without_losing_the_shell() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("binary-output"), "bash").tab_id;
+    let (_guard, tab) = crate::support::session("bash");
     let result = complete_command(
         &tab,
         "printf 'before\\377after\\342'; printf 'error\\377tail\\342' >&2",

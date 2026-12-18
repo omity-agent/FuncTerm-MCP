@@ -145,6 +145,7 @@ nanoid = { git = "https://github.com/mrdimidium/nanoid", features = [
 notify = { git = "https://github.com/notify-rs/notify" }
 parking_lot = { version = "*", features = ["nightly"] }
 portable-pty = { git = "https://github.com/wezterm/wezterm" }
+rand = "*"
 regex = "*"
 rmp-serde = "*"
 rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", default-features = false, features = [
@@ -154,6 +155,7 @@ rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", default-featu
 ] }
 same-file = "*"
 schemars = "*"
+scopeguard = "*"
 semver = { git = "https://github.com/dtolnay/semver" }
 serde = { version = "*", features = ["derive", "rc"] }
 serde_bytes = { git = "https://github.com/serde-rs/bytes" }

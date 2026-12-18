@@ -25,13 +25,13 @@ set -o history
     let cwd = temp_dir("bash-profile");
     let created = create_tab(&cwd, "bash");
     let loaded = parse_command_result(&run(
-        &created.tab_id,
+        &created,
         "profile_alias\nprintf '%s\\n' \"$FUNCTERM_LOAD_PROFILE\"\nbuiltin test -z \"${HISTFILE-}\" || exit 99\nfalse",
         10.0,
     ));
     assert_eq!(loaded.stdout, "PROFILE_LOADED\n1\n");
     assert_eq!(loaded.exit_code, Some(1_i32));
-    let viewed = run_cli(&["view", &created.tab_id]);
+    let viewed = run_cli(&["view", &created]);
     assert!(
         !String::from_utf8(viewed.stdout)
             .unwrap()
@@ -48,7 +48,7 @@ set -o history
     assert!(disabled.status.success(), "{disabled:?}");
     let tab = parse_tab_created(&disabled);
     let clean = parse_command_result(&run(
-        &tab.tab_id,
+        &tab,
         "printf '%s\\n' \"${PROFILE_MARKER-unset}\" \"$FUNCTERM_LOAD_PROFILE\"",
         10.0,
     ));
@@ -77,7 +77,7 @@ export FUNCTERM_SESSION_ROOT=broken
     let _guard = locked_with_env(&[("HOME", home.path().to_str().unwrap())]);
     let created = create_tab(&temp_dir("zsh-profile"), "zsh");
     let result = parse_command_result(&run(
-        &created.tab_id,
+        &created,
         "profile_function\nprint -r -- \"$ZDOTDIR\"",
         10.0,
     ));

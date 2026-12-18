@@ -5,7 +5,7 @@ use crate::foundation::contract::{
 use anyhow::{Context as _, Result};
 pub(super) fn script(context: StartupContext<'_>) -> Result<String> {
     let cwd = python_string(context.cwd)?;
-    let channel = super::channel::SOURCE;
+    let channel = super::connection::SOURCE;
     let profile = if context.load_profile {
         r#"startup_file_@VAR_SUFFIX@ = os_@VAR_SUFFIX@.environ.get("PYTHONSTARTUP")
 if startup_file_@VAR_SUFFIX@:

@@ -74,21 +74,18 @@ impl ShellFrame {
             shims::set_environment_value(&mut variables, shims::NO_COLOR_ENV, "1".into());
         }
         let launch_environment = EnvironmentSnapshot::from_variables(variables);
-        let startup = drivers::startup(
-            self.choice,
-            drivers::StartupContext {
-                marker: launch_environment
-                    .value(shims::MARKER_ENV)
-                    .and_then(std::ffi::OsStr::to_str)
-                    .context("missing terminal namespace")?,
-                frame_id: self.id,
-                cwd,
-                startup_directory: &startup_directory,
-                load_profile,
-                ignore_shell_style,
-                environment: &launch_environment,
-            },
-        )?;
+        let startup = self.choice.startup(drivers::StartupContext {
+            marker: launch_environment
+                .value(shims::MARKER_ENV)
+                .and_then(std::ffi::OsStr::to_str)
+                .context("missing terminal namespace")?,
+            frame_id: self.id,
+            cwd,
+            startup_directory: &startup_directory,
+            load_profile,
+            ignore_shell_style,
+            environment: &launch_environment,
+        })?;
         let mut env = launch_environment.into_variables();
         env.extend(
             startup

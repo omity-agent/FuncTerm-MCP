@@ -27,15 +27,11 @@ function statistics(samples: Sample[]) {
   };
 }
 function group(samples: Sample[], key: (sample: Sample) => string) {
-  const grouped = new Map<string, Sample[]>();
-  for (const sample of samples) {
-    const name = key(sample);
-    const collection = grouped.get(name) ?? [];
-    collection.push(sample);
-    grouped.set(name, collection);
-  }
   return Object.fromEntries(
-    [...grouped].map(([name, entries]) => [name, statistics(entries)]),
+    [...Map.groupBy(samples, key)].map(([name, entries]) => [
+      name,
+      statistics(entries),
+    ]),
   );
 }
 export function summarize(

@@ -17,17 +17,22 @@ export function waitingCommand(driver: Driver, ready: string): string {
       return `setlocal\ntype nul > "${filename}"\nset /P functerm_benchmark_input=\nendlocal`;
     case "bun":
       return `await (async () => {
-  await Promise.resolve();
   const input = process.stdin;
-  const raw = input.isRaw;
-  input.pause();
-  input.setRawMode(false);
+  const listeners = input.rawListeners('data');
+  input.removeAllListeners('data');
   try {
-    await Bun.write(${JSON.stringify(filename)}, 'ready');
-    prompt('');
-  } finally {
-    input.setRawMode(raw);
+    const line = Promise.withResolvers();
+    let text = '';
+    input.on('data', chunk => {
+      text += chunk;
+      if (/[\\r\\n]/.test(text)) line.resolve(text.trim());
+    });
     input.resume();
+    await Bun.write(${JSON.stringify(filename)}, 'ready');
+    if (!/^benchmark-\\d+$/.test(await line.promise)) throw new Error('stdin');
+  } finally {
+    input.removeAllListeners('data');
+    for (const listener of listeners) input.on('data', listener);
   }
 })();`;
     case "python": {

@@ -89,7 +89,10 @@ export function createInvoker(
                 : observed.stdout + observed.stderr;
             sample.outputBytes = new TextEncoder().encode(output).length;
             if (!observed.finished)
-              throw new BenchmarkFailure("commandTimeout", context.tabId);
+              throw new BenchmarkFailure(
+                "commandTimeout",
+                JSON.stringify(sample),
+              );
             if (observed.exit_code !== 0) {
               throw new BenchmarkFailure(
                 "commandFailed",

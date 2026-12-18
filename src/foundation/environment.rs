@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Hash, PartialEq, Eq, Serialize)]
 pub(crate) struct EnvironmentSnapshot {
     variables: Vec<(OsString, OsString)>,
 }

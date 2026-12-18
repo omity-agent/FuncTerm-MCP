@@ -14,12 +14,8 @@ fn cli_tabs_default_to_normal_and_require_daemon_permission_for_elevation() {
     let _guard = locked_with_env(&[]);
     let directory = temp_dir("normal-permissions");
     let tab = create_tab(&directory, SHELL);
-    assert_tab_permission(&tab.tab_id, false);
-    assert!(
-        run_cli(&["close", "--tab-id", &tab.tab_id])
-            .status
-            .success()
-    );
+    assert_tab_permission(&tab, false);
+    assert!(run_cli(&["close", "--tab-id", &tab]).status.success());
     let output = run_cli(&[
         "new-tab",
         "--no-profile",
@@ -32,12 +28,8 @@ fn cli_tabs_default_to_normal_and_require_daemon_permission_for_elevation() {
     if daemon_privileged() {
         assert!(output.status.success(), "{output:?}");
         let elevated = parse_tab_created(&output);
-        assert_tab_permission(&elevated.tab_id, true);
-        assert!(
-            run_cli(&["close", "--tab-id", &elevated.tab_id])
-                .status
-                .success()
-        );
+        assert_tab_permission(&elevated, true);
+        assert!(run_cli(&["close", "--tab-id", &elevated]).status.success());
     } else {
         assert!(!output.status.success(), "{output:?}");
         assert!(

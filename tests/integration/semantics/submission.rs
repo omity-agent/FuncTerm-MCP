@@ -3,22 +3,19 @@ use crate::support::{
 };
 #[test]
 fn bun_await_preserves_multiline_execution_and_persistent_bindings() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("await-order"), "bun").tab_id;
+    let (_guard, tab) = crate::support::session("bun");
     let result = complete_command(
         &tab,
         "var started = performance.now();\nvar resolved;\nawait new Promise(resolve => setTimeout(() => { resolved = 42; resolve(); }, 1200));\nconsole.log('ORDER', resolved, performance.now() - started >= 1100);",
     );
-    assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
-    assert!(result.stdout.contains("ORDER 42 true"), "{result:?}");
+    result.assert_output(0, "ORDER 42 true");
     let next = complete_command(&tab, "console.log('RETAINED', resolved)");
     assert!(next.stdout.contains("RETAINED 42"), "{next:?}");
 }
 #[cfg(windows)]
 #[test]
 fn shim_preserves_native_quoting_and_full_exit_status() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("shim-transparency"), "powershell").tab_id;
+    let (_guard, tab) = crate::support::session("powershell");
     let quoted = complete_command(
         &tab,
         "cmd.exe /d /c 'echo \"A & echo UNEXPECTED_SECOND_COMMAND\"'",
@@ -46,7 +43,7 @@ fn cmd_submission_uses_interactive_percent_and_batch_return_semantics() {
         "@echo BATCH_CALLED\r\n@exit /b 23\r\n",
     )
     .unwrap();
-    let tab = create_tab(&cwd, "cmd").tab_id;
+    let tab = create_tab(&cwd, "cmd");
     for source in ["cd /d C:\\", "cd /", "echo AFTER_ROOT"] {
         let result = wait_for_completion(&run_cli(&[
             "run",

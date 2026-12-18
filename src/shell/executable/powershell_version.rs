@@ -44,7 +44,37 @@ pub(super) fn select(
     tracing::debug!(?executable, %version, "selected PowerShell executable");
     Ok(executable)
 }
+#[cfg(not(windows))]
+use query_version as probe;
+#[cfg(windows)]
 fn probe(
+    executable: &Path,
+    cwd: &Path,
+    environment: &EnvironmentSnapshot,
+    identity: &ShellIdentity,
+) -> Result<Version> {
+    use alloc::sync::Arc;
+    use std::sync::{LazyLock, OnceLock};
+    type Key = Arc<(PathBuf, PathBuf, EnvironmentSnapshot, bool)>;
+    type Probe = Arc<OnceLock<Result<Version, String>>>;
+    static ACTIVE: LazyLock<dashmap::DashMap<Key, Probe>> = LazyLock::new(dashmap::DashMap::new);
+    let key = Arc::new((
+        executable.to_owned(),
+        cwd.to_owned(),
+        environment.clone(),
+        identity.needs_normal_host(),
+    ));
+    let pending = Arc::clone(ACTIVE.entry(Arc::clone(&key)).or_default().value());
+    pending
+        .get_or_init(|| {
+            let result = query_version(executable, cwd, environment, identity);
+            ACTIVE.remove(&key);
+            result.map_err(|error| format!("{error:#}"))
+        })
+        .clone()
+        .map_err(anyhow::Error::msg)
+}
+fn query_version(
     executable: &Path,
     cwd: &Path,
     environment: &EnvironmentSnapshot,

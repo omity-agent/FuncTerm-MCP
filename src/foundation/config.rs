@@ -1,14 +1,14 @@
-mod mcp;
 mod policy;
 mod timeouts;
+mod tools;
 mod transport;
 use anyhow::{Context as _, Result, ensure};
 use core::num::NonZeroU16;
 use core::str::FromStr;
-pub(crate) use mcp::{McpSettings, ToolDescription};
 pub(crate) use policy::{FixPrivilege, OutputMode, ResourceAlertSettings};
 use serde::Deserialize;
 pub(crate) use timeouts::{WaitTimeoutMultiplier, WaitTimeoutSettings, wait_timeout_from_seconds};
+pub(crate) use tools::{McpSettings, ToolDescription};
 use transport::DaemonSettings;
 pub(crate) use transport::IpcSettings;
 const SETTINGS: &str = include_str!("../../settings.toml");

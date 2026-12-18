@@ -1,29 +1,7 @@
-extern crate alloc;
-#[path = "mcp/wire/coexistence.rs"]
-mod coexistence;
-#[path = "mcp/presentation/detection.rs"]
-mod detection;
-#[path = "mcp/execution.rs"]
+mod display;
 mod execution;
-#[path = "mcp/presentation/graphics_roundtrip.rs"]
-mod graphics_roundtrip;
-#[path = "mcp/wire/http_peer.rs"]
-mod http_peer;
-#[path = "mcp/input_delivery.rs"]
 mod input_delivery;
-#[path = "mcp/inspection.rs"]
 mod inspection;
-#[path = "mcp/presentation/live_output.rs"]
-mod live_output;
-#[path = "mcp/presentation/pagination.rs"]
-mod pagination;
-#[path = "mcp/presentation/placement.rs"]
-mod placement;
-#[path = "mcp/presentation/policy_matrix.rs"]
-mod policy_matrix;
-#[path = "mcp/presentation/resolution.rs"]
-mod resolution;
-#[path = "mcp/wire/stdio_peer.rs"]
 mod wire;
 use itertools::Itertools as _;
 use rmcp::serde_json::json;
@@ -106,7 +84,7 @@ fn hosted_daemon_control_returns_the_command_result_before_shutdown() {
     for action in ["stop", "restart"] {
         let daemon = Rc::new(locked_with_env(&[]));
         let mut stdio = McpSession::on(&daemon, &["--no-profile"]);
-        let tab = create_tab(&temp_root(), execution::SHELL).tab_id;
+        let tab = create_tab(&temp_root(), execution::SHELL);
         let command = format!("{helper} daemon {action}");
         let rejected = stdio.execute(&tab, &command, true, 10.0);
         let result = command_result(&rejected);
@@ -116,7 +94,7 @@ fn hosted_daemon_control_returns_the_command_result_before_shutdown() {
         let response = if action == "stop" {
             stdio.execute(&tab, &forced, true, 10.0)
         } else {
-            let mut http = http_peer::HttpSession::new(&daemon, "2025-11-25");
+            let mut http = wire::HttpSession::new(&daemon, "2025-11-25");
             http.call(
                 "run",
                 json!({

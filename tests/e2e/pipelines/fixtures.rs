@@ -1,0 +1,53 @@
+use crate::support::{
+    TestGuard, complete_command, locked_with_env, required_executable, run_cli, tagged_content,
+    temp_dir,
+};
+use functerm::shell::quote;
+use std::path::PathBuf;
+pub(super) fn start_runtime(label: &str) -> (TestGuard, PathBuf, &'static str) {
+    let python = required_executable(&["python3", "python"]);
+    #[cfg(unix)]
+    let bash = required_executable(&["bash"]);
+    let guard = locked_with_env(&[
+        ("FUNCTERM_PYTHON", python.to_str().unwrap()),
+        #[cfg(unix)]
+        ("FUNCTERM_BASH", bash.to_str().unwrap()),
+    ]);
+    (guard, temp_dir(label), parent_shell())
+}
+const fn parent_shell() -> &'static str {
+    if cfg!(windows) { "powershell" } else { "bash" }
+}
+pub(super) fn pipe_command(parent: &str, source: &str, target: &str) -> String {
+    match parent {
+        "powershell" => format!("@'\n{source}\n'@ | {target}"),
+        "bash" => format!("printf '%s' {} | {target}", quote::posix_string(source)),
+        other => panic!("unsupported pipeline parent {other}"),
+    }
+}
+pub(super) const fn parent_marker(parent: &str) -> &'static str {
+    match parent.as_bytes() {
+        b"powershell" => "Write-Output -InputObject 'PARENT_CONTINUED'",
+        b"bash" => "printf '%s\\n' 'PARENT_CONTINUED'",
+        b"cmd" => "ver >nul\necho PARENT_CONTINUED",
+        _ => panic!("unsupported parent shell"),
+    }
+}
+pub(super) fn assert_parent(tab_id: &str, parent: &str) {
+    let expected = match parent {
+        "powershell" => "PowerShell",
+        "bash" => "Bash",
+        "cmd" => "Windows CMD",
+        other => panic!("unsupported parent {other}"),
+    };
+    let viewed = run_cli(&["view", tab_id]);
+    assert!(viewed.status.success(), "view failed: {viewed:?}");
+    let text = String::from_utf8(viewed.stdout).unwrap();
+    assert_eq!(
+        tagged_content(&text, "TYPE"),
+        Some(format!("\n{expected}\n").as_str()),
+        "parent shell changed: {text}"
+    );
+    let result = complete_command(tab_id, parent_marker(parent));
+    result.assert_output(0, "PARENT_CONTINUED");
+}

@@ -1,6 +1,6 @@
 use crate::support::{
-    SHELL, create_tab, locked_with_env, parse_command_result, parse_tab_view, run, run_cli,
-    run_cli_with_env, temp_dir, temp_root,
+    SHELL, create_tab, locked_with_env, parse_command_result, run, run_cli, run_cli_with_env,
+    temp_dir, temp_root,
 };
 use core::time::Duration;
 use named_lock::NamedLock;
@@ -10,21 +10,20 @@ fn restart_discards_old_tabs_without_stopping_another_service() {
     let first = locked_with_env(&[]);
     let first_environment = first.env();
     let previous = create_tab(&temp_root(), SHELL);
-    let accepted = run(&previous.tab_id, "echo BEFORE_RESTART", 5.0);
+    let accepted = run(&previous, "echo BEFORE_RESTART", 5.0);
     assert_eq!(parse_command_result(&accepted).exit_code, Some(0_i32));
     let neighbor = locked_with_env(&[]);
     let other = create_tab(&temp_root(), SHELL);
     let restarted = run_cli_with_env(&["daemon", "restart"], &first_environment);
     assert!(restarted.status.success(), "{restarted:?}");
-    let unknown = run_cli_with_env(&["view", &previous.tab_id], &first_environment);
+    let unknown = run_cli_with_env(&["view", &previous], &first_environment);
     assert!(!unknown.status.success(), "{unknown:?}");
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("unknown id"));
-    assert!(parse_tab_view(&run_cli(&["view", &other.tab_id])).alive);
+    assert!(crate::support::tab_view(&other).alive);
     drop(neighbor);
     let fresh = create_tab(&temp_root(), SHELL);
-    let result = parse_command_result(&run(&fresh.tab_id, "echo AFTER_RESTART", 5.0));
-    assert_eq!(result.exit_code, Some(0_i32));
-    assert!(result.stdout.contains("AFTER_RESTART"));
+    let result = parse_command_result(&run(&fresh, "echo AFTER_RESTART", 5.0));
+    result.assert_output(0, "AFTER_RESTART");
 }
 #[test]
 fn concurrent_starts_share_a_single_background_instance() {
@@ -45,14 +44,14 @@ fn concurrent_starts_share_a_single_background_instance() {
     assert_eq!(started, 1);
     let cwd = temp_dir("stopped-tab");
     let tab = create_tab(&cwd, SHELL);
-    assert!(parse_tab_view(&run_cli(&["view", &tab.tab_id])).alive);
+    assert!(crate::support::tab_view(&tab).alive);
     assert_lifecycle("start", "already running");
     assert_lifecycle("stop", "stopped");
     fs_err::remove_dir(cwd).unwrap();
     assert_lifecycle("stop", "not running");
     assert_lifecycle("restart", "restarted");
     let restarted = create_tab(&temp_root(), SHELL);
-    assert!(parse_tab_view(&run_cli(&["view", &restarted.tab_id])).alive);
+    assert!(crate::support::tab_view(&restarted).alive);
 }
 #[test]
 fn stop_terminates_running_commands_and_allows_automatic_startup() {
@@ -69,9 +68,9 @@ fn stop_terminates_running_commands_and_allows_automatic_startup() {
         "sleep 2\nprintf '%s\\n' UNEXPECTED_COMPLETION > {}",
         functerm::shell::quote::posix_string(marker.to_str().unwrap()),
     );
-    let running = parse_command_result(&run(&tab.tab_id, &command, 0.0));
+    let running = parse_command_result(&run(&tab, &command, 0.0));
     assert!(!running.finished);
-    let workspace = crate::support::command_directory(&tab.tab_id, "pending")
+    let workspace = crate::support::command_directory(&tab, "pending")
         .ancestors()
         .nth(6)
         .unwrap()
@@ -84,7 +83,7 @@ fn stop_terminates_running_commands_and_allows_automatic_startup() {
     assert_stopped(guard.service_name());
     let stopped = std::time::Instant::now();
     let fresh = create_tab(&temp_root(), SHELL);
-    assert!(parse_tab_view(&run_cli(&["view", &fresh.tab_id])).alive);
+    assert!(crate::support::tab_view(&fresh).alive);
     thread::sleep(Duration::from_secs(3).saturating_sub(stopped.elapsed()));
     assert!(
         !marker.try_exists().unwrap(),

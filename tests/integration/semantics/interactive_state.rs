@@ -1,11 +1,10 @@
 use crate::support::{
-    complete_command, create_tab, locked_with_env, parse_command_id, parse_command_result,
-    parse_tab_view, run_cli, tagged_content, temp_dir, wait_for_completion, wait_for_stdout,
+    complete_command, create_tab, locked_with_env, parse_command_id, parse_command_result, run_cli,
+    tagged_content, temp_dir, wait_for_completion, wait_for_stdout,
 };
 #[test]
 fn bash_declarations_arguments_dispatch_and_status_survive_submissions() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("bash-state"), "bash").tab_id;
+    let (_guard, tab) = crate::support::session("bash");
     complete_command(
         &tab,
         "declare -i n=42; declare -A items=([key]=VALUE); set -- FIRST SECOND; f() { echo USER_FUNCTION; }; false",
@@ -28,8 +27,7 @@ fn bash_declarations_arguments_dispatch_and_status_survive_submissions() {
 }
 #[test]
 fn python_exception_cache_and_future_parser_match_interactive_execution() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("python-state"), "python").tab_id;
+    let (_guard, tab) = crate::support::session("python");
     complete_command(&tab, "raise ValueError('FIRST_EXCEPTION')");
     let first = complete_command(
         &tab,
@@ -47,8 +45,7 @@ fn python_exception_cache_and_future_parser_match_interactive_execution() {
     );
     complete_command(&tab, "from __future__ import barry_as_FLUFL");
     let accepted = complete_command(&tab, "1 <> 2");
-    assert_eq!(accepted.exit_code, Some(0_i32), "{accepted:?}");
-    assert!(accepted.stdout.contains("True"), "{accepted:?}");
+    accepted.assert_output(0, "True");
     let rejected = complete_command(&tab, "1 != 2");
     assert_eq!(rejected.exit_code, Some(1_i32), "{rejected:?}");
 }
@@ -64,7 +61,7 @@ fn process_exit_preserves_codes_and_consistent_idle_state() {
         ("nu", "exit EXIT_CODE"),
     ] {
         for code in [0_i32, 28_i32] {
-            let tab = create_tab(&temp_dir("abrupt-exit"), shell).tab_id;
+            let tab = create_tab(&temp_dir("abrupt-exit"), shell);
             let source = template.replace("EXIT_CODE", &code.to_string());
             let accepted = crate::support::run(&tab, &source, 10.0);
             let id = parse_command_id(&accepted);
@@ -89,8 +86,7 @@ fn process_exit_preserves_codes_and_consistent_idle_state() {
 #[cfg(windows)]
 #[test]
 fn cmd_codepage_changes_do_not_fill_terminal_records_with_blanks() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("codepage-redraw"), "cmd").tab_id;
+    let (_guard, tab) = crate::support::session("cmd");
     complete_command(&tab, "exit /b 28");
     let previous = complete_command(&tab, "echo PREVIOUS=%ERRORLEVEL%");
     assert!(previous.stdout.contains("PREVIOUS=28"), "{previous:?}");
@@ -100,14 +96,14 @@ fn cmd_codepage_changes_do_not_fill_terminal_records_with_blanks() {
         assert_eq!(result.stdout.trim(), "ONE_LINE", "{result:?}");
         assert!(result.stdout.len() < 30, "{result:?}");
     }
-    assert!(parse_tab_view(&run_cli(&["view", &tab])).alive);
+    assert!(crate::support::tab_view(&tab).alive);
 }
 #[cfg(windows)]
 #[test]
 fn powershell_records_source_locations_native_status_prompts_and_releases_cwd() {
     let _guard = locked_with_env(&[]);
     let cwd = temp_dir("released-directory");
-    let tab = create_tab(&cwd, "powershell").tab_id;
+    let tab = create_tab(&cwd, "powershell");
     for separate in [false, true] {
         let failed = crate::support::complete_with_output(
             &tab,

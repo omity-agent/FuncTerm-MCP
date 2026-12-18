@@ -1,6 +1,5 @@
 use crate::support::{
-    ChildGuard, apply_test_environment, create_tab, locked_with_env, parse_tab_view, run_cli,
-    temp_root,
+    ChildGuard, apply_test_environment, create_tab, locked_with_env, run_cli, temp_root,
 };
 use std::process::{Command, Stdio};
 #[test]
@@ -20,6 +19,6 @@ fn background_daemon_survives_its_launcher_job() {
     assert!(status.success(), "{status}");
     let tab = create_tab(&temp_root(), "powershell");
     launcher.terminate();
-    assert!(parse_tab_view(&run_cli(&["view", &tab.tab_id])).alive);
+    assert!(crate::support::tab_view(&tab).alive);
     drop(guard);
 }

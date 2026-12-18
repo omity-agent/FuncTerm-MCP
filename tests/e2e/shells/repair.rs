@@ -4,8 +4,7 @@ use crate::support::{
 };
 #[test]
 fn python_captures_native_standard_streams() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("compiler"), "python").tab_id;
+    let (_guard, tab) = crate::support::session("python");
     let result = complete_command(
         &tab,
         "import os, subprocess, sys\nos.write(1, b'NATIVE_OUT\\n')\nos.write(2, b'NATIVE_ERR\\n')\nsubprocess.run([sys.executable, '-c', \"print('CHILD_OUT')\"])",
@@ -18,8 +17,7 @@ fn python_captures_native_standard_streams() {
 }
 #[test]
 fn bun_capture_reaches_console_and_native_writes() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("bun"), "bun").tab_id;
+    let (_guard, tab) = crate::support::session("bun");
     let source = "console.log(typeof console.log('HOST_OUT')); await Bun.write(Bun.stdout, 'NATIVE_OUT\\n'); await Bun.write(Bun.stderr, 'NATIVE_ERR\\n'); (await import('node:child_process')).spawnSync(process.execPath, ['-e', \"console.log('CHILD_OUT'); console.error('CHILD_ERR')\"], {stdio:'inherit'});";
     let result = complete_command(&tab, source);
     assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
@@ -33,28 +31,25 @@ fn bun_capture_reaches_console_and_native_writes() {
 }
 #[test]
 fn nushell_retains_lexical_variables_and_waits_for_input() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("lexical-scope"), "nu").tab_id;
+    let (_guard, tab) = crate::support::session("nu");
     let defined = complete_command(&tab, "let x = 1; mut y = 2; let callback = { $x }");
     assert_eq!(defined.exit_code, Some(0_i32), "{defined:?}");
     let query = complete_command(&tab, "$y = $y + (do $callback); print $y");
-    assert_eq!(query.exit_code, Some(0_i32), "{query:?}");
-    assert!(query.stdout.contains('3'), "{query:?}");
+    query.assert_output(0, "3");
     let started = run(&tab, "let answer = input '提示> '; print $answer", 0.5);
     assert!(!parse_command_result(&started).finished, "{started:?}");
     assert!(manual_write(&tab, b"USER_ANSWER\r\n", 0.5).status.success());
     let result = wait_for_completion(&started);
-    assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
-    assert!(result.stdout.contains("USER_ANSWER"), "{result:?}");
+    result.assert_output(0, "USER_ANSWER");
 }
 #[cfg(windows)]
 #[test]
 fn cmd_lf_unicode_and_interactive_for_preserve_percent_cwd() {
-    let _guard = super::matrix::daemon();
+    let _guard = crate::support::locked();
     let cwd = temp_dir("percent % cwd");
     fs_err::create_dir(cwd.join("search")).unwrap();
     fs_err::write(cwd.join("search/lookup.cmd"), "@echo SEARCH_PATH_READY").unwrap();
-    let tab = create_tab(&cwd, "cmd").tab_id;
+    let tab = create_tab(&cwd, "cmd");
     for (source, expected) in [
         (
             "set \"PATH=;%CD%\\search;%PATH%;;\"\necho SEARCH_PATH_READY",
@@ -70,37 +65,50 @@ fn cmd_lf_unicode_and_interactive_for_preserve_percent_cwd() {
         ("for %i in (A B) do @echo %i", "B"),
     ] {
         let result = complete_command(&tab, source);
-        assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
-        assert!(result.stdout.contains(expected), "{result:?}");
+        result.assert_output(0, expected);
         assert!(result.cwd.contains("percent % cwd"), "{result:?}");
     }
 }
 #[test]
 fn interrupted_shells_return_to_a_usable_prompt() {
-    let _guard = super::matrix::daemon();
-    for (shell, source, after) in [
-        ("bash", "sleep 30", "printf 'AFTER_INTERRUPT\\n'"),
-        ("nu", "sleep 30sec", "print AFTER_INTERRUPT"),
+    let _guard = crate::support::locked();
+    for (shell, source, ready, after) in [
+        (
+            "bash",
+            "echo INTERRUPT_READY\nsleep 30",
+            "INTERRUPT_READY",
+            "printf 'AFTER_INTERRUPT\\n'",
+        ),
+        (
+            "nu",
+            "print INTERRUPT_READY\nsleep 30sec",
+            "INTERRUPT_READY",
+            "print AFTER_INTERRUPT",
+        ),
         #[cfg(windows)]
-        ("cmd", "ping -n 30 127.0.0.1", "echo AFTER_INTERRUPT"),
+        (
+            "cmd",
+            "ping -n 30 127.0.0.1",
+            "127.0.0.1",
+            "echo AFTER_INTERRUPT",
+        ),
     ] {
-        let tab = create_tab(&temp_dir(shell), shell).tab_id;
+        let tab = create_tab(&temp_dir(shell), shell);
         let setup = if shell == "bash" {
             r#"PROMPT_COMMAND='printf "\033]2;PROMPT_WINDOW\007"'; printf '\033]2;COMMAND_WINDOW\007'"#
         } else {
             "echo CWD_READY"
         };
         let cwd = complete_command(&tab, setup).cwd;
-        let announce = if shell == "nu" { "print" } else { "echo" };
-        let synchronized = format!("{announce} INTERRUPT_READY\n{source}");
-        let accepted = run(&tab, &synchronized, 0.0);
+        let accepted = run(&tab, source, 0.0);
         let id = parse_command_id(&accepted);
-        wait_for_stdout(&id, "INTERRUPT_READY", core::time::Duration::from_secs(15));
-        let _interrupted = manual_write(&tab, &[3], 0.5);
+        wait_for_stdout(&id, ready, core::time::Duration::from_secs(15));
+        let interrupted = manual_write(&tab, &[3], 0.5);
+        assert!(interrupted.status.success(), "{shell}: {interrupted:?}");
         if shell == "cmd" {
             let deadline = std::time::Instant::now() + core::time::Duration::from_secs(3);
             loop {
-                let active = parse_command_result(&run_cli(&["view", &id]));
+                let active = crate::support::command_view(&id);
                 if active.finished {
                     break;
                 }

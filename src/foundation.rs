@@ -3,6 +3,7 @@ pub(crate) mod contract;
 pub(crate) mod environment;
 pub(crate) mod filesystem;
 pub(crate) mod privileges;
+pub(crate) mod workspace;
 #[cfg(unix)]
 mod workspace_acl;
 #[derive(Debug, thiserror::Error)]

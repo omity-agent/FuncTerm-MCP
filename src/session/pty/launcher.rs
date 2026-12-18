@@ -1,0 +1,180 @@
+use super::{ShellSession, process, process_watch::start_reader, spawn_builder, startup};
+use crate::foundation::config::Settings;
+use crate::foundation::privileges::ShellIdentity;
+use crate::foundation::workspace;
+use crate::runtime::protocol::EnvironmentSnapshot;
+use crate::runtime::protocol::TabSpec;
+use crate::session::control::Control;
+use crate::shell::frame::ShellFrame;
+use crate::shell::shims;
+use crate::terminal::{self, Terminal};
+use alloc::sync::Arc;
+use anyhow::{Context as _, Result};
+use core::time::Duration;
+use parking_lot::Mutex;
+use std::sync::OnceLock;
+pub(in crate::session) struct ShellLauncher {
+    settings: Settings,
+    host: Arc<crate::session::Host>,
+    stopping: tokio_util::sync::CancellationToken,
+    generation_root: std::path::PathBuf,
+    shim_dir: std::path::PathBuf,
+    shim_ready: (OnceLock<()>, OnceLock<()>),
+    runtime_root: std::path::PathBuf,
+}
+impl ShellLauncher {
+    pub(in crate::session) fn new(
+        settings: Settings,
+        host: Arc<crate::session::Host>,
+    ) -> Result<Self> {
+        let root = workspace::daemon_root()?;
+        workspace::clear_service_runtime(&root, &settings.daemon.service_name)?;
+        let generation = format!("{}-{}", std::process::id(), nanoid::nanoid!());
+        let generation_root =
+            workspace::generation_root(&root, &settings.daemon.service_name, &generation);
+        let shim_dir = workspace::shim_directory(&generation_root);
+        Ok(Self {
+            settings,
+            host,
+            stopping: tokio_util::sync::CancellationToken::new(),
+            generation_root,
+            shim_dir,
+            shim_ready: (OnceLock::new(), OnceLock::new()),
+            runtime_root: root,
+        })
+    }
+    pub(in crate::session) fn cancel_startup(&self) {
+        self.stopping.cancel();
+    }
+    pub(in crate::session) fn cleanup(&self) -> Result<()> {
+        workspace::clear_service_runtime(&self.runtime_root, &self.settings.daemon.service_name)
+    }
+    pub(in crate::session) fn launch(
+        &self,
+        permit: tokio::sync::OwnedSemaphorePermit,
+        tab_id: &str,
+        spec: TabSpec,
+    ) -> Result<Arc<ShellSession>> {
+        let TabSpec {
+            starting_directory,
+            starting_shell,
+            load_profile,
+            elevated,
+            environment: client_environment,
+        } = spec;
+        let launch = std::time::Instant::now();
+        let startup_timeout =
+            Duration::try_from_secs_f64(self.settings.shell.startup_timeout_seconds)
+                .context("shell.startup_timeout_seconds must be finite and non-negative")?;
+        let identity = ShellIdentity::resolve(elevated, &self.settings)?;
+        let directory = workspace::create_tab_directory(&self.generation_root, tab_id)?;
+        let tab_root = directory.path();
+        let shim_dir = self
+            .shim_dir
+            .join(if elevated { "elevated" } else { "normal" });
+        fs_err::create_dir_all(&shim_dir)?;
+        #[cfg(unix)]
+        identity.prepare_workspace(
+            &self.runtime_root,
+            &self.generation_root,
+            tab_root,
+            &shim_dir,
+        )?;
+        let ready = if elevated {
+            &self.shim_ready.1
+        } else {
+            &self.shim_ready.0
+        };
+        ready.get_or_try_init(|| shims::ensure_directory(&shim_dir))?;
+        let frame = ShellFrame::root(starting_shell);
+        let route = frame.route(starting_directory.clone(), None);
+        let command_root = workspace::tab_commands_directory(tab_root);
+        fs_err::create_dir_all(&command_root)?;
+        let prepared = launch.elapsed();
+        let managed_environment = shims::environment(
+            &self.settings,
+            tab_root,
+            &shim_dir,
+            starting_shell,
+            client_environment,
+            &starting_directory,
+            &identity,
+        )?;
+        let executable = crate::foundation::filesystem::path_text(
+            &managed_environment.executable,
+            "executable path",
+        )?;
+        let resolved = launch.elapsed();
+        let mut variables = managed_environment.variables;
+        terminal::configure_environment(&mut variables);
+        variables.push((shims::TAB_ID_ENV.into(), tab_id.into()));
+        let control = Control::bind(
+            route,
+            &mut variables,
+            &self.settings.ipc,
+            Arc::clone(&self.host),
+            #[cfg(unix)]
+            &self.runtime_root,
+            #[cfg(unix)]
+            &identity,
+        )?;
+        let startup = frame.startup(
+            &starting_directory,
+            tab_root,
+            load_profile,
+            self.settings.shell.ignore_style,
+            EnvironmentSnapshot::from_variables(variables),
+        )?;
+        let size = self.settings.terminal.pty_size()?;
+        let spawned =
+            spawn_builder::launch(&executable, startup, &starting_directory, &identity, size)?;
+        let created = launch.elapsed();
+        let pending = process::guard(spawned.child);
+        let process_tree = process::ProcessTree::attach(pending.as_ref(), spawned.tree_killer)
+            .context("failed to guard shell process tree")?;
+        let writer = Arc::new(Mutex::new(spawned.writer));
+        let screen = Terminal::new(
+            size,
+            &self.settings.terminal.initial_title,
+            control.hub.marker.clone(),
+            identity,
+            Arc::clone(&writer),
+        )?;
+        let reader_events = Arc::clone(&control.hub.changed);
+        let reader_worker = start_reader(Arc::clone(&screen), spawned.reader, move || {
+            reader_events.notify(usize::MAX);
+        })
+        .context("failed to start pty reader")?;
+        let mut session = ShellSession::builder()
+            .control(control)
+            .writer(writer)
+            .screen(screen)
+            .command_root(command_root)
+            .command_start_timeout(startup_timeout)
+            .process_tree(process_tree)
+            .child(scopeguard::ScopeGuard::into_inner(pending))
+            .slave(spawned.slave)
+            .reader(reader_worker)
+            .directory(Some(directory))
+            .build();
+        let _startup_master = spawned.master;
+        drop(permit);
+        startup::wait(&mut session, startup_timeout, &self.stopping)
+            .with_context(|| {
+                format!(
+                    "failed to initialize {} at {executable}",
+                    starting_shell.canonical_name(),
+                )
+            })
+            .inspect_err(|_error| tracing::debug!(shim_dir = %shim_dir.display(), "shell initialization failed"))?;
+        tracing::debug!(
+            "FTLAUNCH {} {} {} {} {}",
+            starting_shell.canonical_name(),
+            prepared.as_micros(),
+            resolved.checked_sub(prepared).unwrap().as_micros(),
+            created.checked_sub(resolved).unwrap().as_micros(),
+            launch.elapsed().checked_sub(created).unwrap().as_micros()
+        );
+        Ok(Arc::new(session))
+    }
+}

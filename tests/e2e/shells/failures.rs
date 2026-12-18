@@ -1,26 +1,23 @@
 use crate::support::{
     complete_command, complete_with_output, create_tab, parse_command_id, parse_command_result,
-    parse_tab_view, run, run_cli, temp_dir,
+    run, temp_dir,
 };
 use core::time::Duration;
 #[test]
 fn nushell_parse_errors_and_user_bindings_preserve_lexical_state() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("parse-errors"), "nu").tab_id;
+    let (_guard, tab) = crate::support::session("nu");
     let defined = complete_command(&tab, "let retained = 41");
     assert_eq!(defined.exit_code, Some(0_i32), "{defined:?}");
     for source in ["let x =", "def broken [] {", "print $unknown_variable"] {
         let failed = complete_command(&tab, source);
         assert_ne!(failed.exit_code, Some(0_i32), "{failed:?}");
         let next = complete_command(&tab, "print ($retained + 1)");
-        assert_eq!(next.exit_code, Some(0_i32), "{next:?}");
-        assert!(next.stdout.contains("42"), "{next:?}");
+        next.assert_output(0, "42");
     }
 }
 #[test]
 fn powershell_unknown_command_completes_with_history_sync() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("history-sync"), "powershell").tab_id;
+    let (_guard, tab) = crate::support::session("powershell");
     let setup = complete_command(
         &tab,
         r#"Add-Type @"
@@ -60,16 +57,15 @@ public static class HistorySync {
 }
 #[test]
 fn powershell_top_level_return_keeps_state_and_does_not_exit() {
-    let _guard = super::matrix::daemon();
+    let _guard = crate::support::locked();
     for separated in [false, true] {
-        let tab = create_tab(&temp_dir("early-return"), "powershell").tab_id;
+        let tab = create_tab(&temp_dir("early-return"), "powershell");
         let returned = complete_with_output(
             &tab,
             "$retained = 42; function f { 'USER_F' }; function Get-Retained { $retained }; return 'RETURN_VALUE'; throw 'UNREACHABLE'",
             separated,
         );
-        assert_eq!(returned.exit_code, Some(0_i32), "{returned:?}");
-        assert!(returned.stdout.contains("RETURN_VALUE"), "{returned:?}");
+        returned.assert_output(0, "RETURN_VALUE");
         let next = complete_command(&tab, "f; Get-Retained");
         assert_eq!(next.exit_code, Some(0_i32), "{next:?}");
         assert!(
@@ -85,14 +81,12 @@ fn powershell_top_level_return_keeps_state_and_does_not_exit() {
             &tab,
             "using namespace System.Text\nparam([int]$number = 42)\nend { return [StringBuilder]::new('HEADER_' + $number).ToString() }",
         );
-        assert_eq!(header.exit_code, Some(0_i32), "{header:?}");
-        assert!(header.stdout.contains("HEADER_42"), "{header:?}");
+        header.assert_output(0, "HEADER_42");
     }
 }
 #[test]
 fn powershell_separated_stdout_preserves_interleaved_write_order() {
-    let _guard = super::matrix::daemon();
-    let tab = create_tab(&temp_dir("ordered-streams"), "powershell").tab_id;
+    let (_guard, tab) = crate::support::session("powershell");
     let result = complete_command(
         &tab,
         r#"[Console]::WriteLine('FIRST'); Write-Output 'SECOND'; [Console]::WriteLine('THIRD'); Write-Output 'FOURTH'; Write-Host 'FIFTH'; $childInfo = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path); $childInfo.UseShellExecute = $false; $childInfo.ArgumentList.Add('-NoProfile'); $childInfo.ArgumentList.Add('-Command'); $childInfo.ArgumentList.Add("[Console]::WriteLine('SIXTH')"); $childProcess = [Diagnostics.Process]::Start($childInfo); $childProcess.WaitForExit(); $childProcess.Dispose(); [Console]::WriteLine('SEVENTH'); [Console]::Error.WriteLine('STDERR_ONLY')"#,
@@ -109,7 +103,7 @@ fn powershell_separated_stdout_preserves_interleaved_write_order() {
 }
 #[test]
 fn background_interpreter_exit_cleans_descendants_without_observation() {
-    let _guard = super::matrix::daemon();
+    let _guard = crate::support::locked();
     let mut pending = Vec::new();
     for shell in ["python", "bun"] {
         for code in [0_i32, 37_i32] {
@@ -129,7 +123,7 @@ fn background_interpreter_exit_cleans_descendants_without_observation() {
                     "(await import('node:child_process')).spawn(process.execPath, ['-e', {encoded}], {{stdio:'ignore'}}); var deadline = Date.now() + 10000; while (!await Bun.file('ready').exists()) {{ if (Date.now() >= deadline) throw new Error('child startup'); await Bun.sleep(10); }} process.exit({code})"
                 )
             };
-            let tab = create_tab(&cwd, shell).tab_id;
+            let tab = create_tab(&cwd, shell);
             let accepted = run(&tab, &source, 0.0);
             assert!(!parse_command_result(&accepted).finished, "{accepted:?}");
             let command_id = parse_command_id(&accepted);
@@ -150,8 +144,8 @@ fn background_interpreter_exit_cleans_descendants_without_observation() {
             !cwd.join("survived").try_exists().unwrap(),
             "{shell}: descendant outlived the interpreter"
         );
-        let finished = parse_command_result(&run_cli(&["view", &command_id]));
+        let finished = crate::support::command_view(&command_id);
         assert_eq!(finished.exit_code, Some(code), "{finished:?}");
-        assert!(!parse_tab_view(&run_cli(&["view", &tab])).alive);
+        assert!(!crate::support::tab_view(&tab).alive);
     }
 }

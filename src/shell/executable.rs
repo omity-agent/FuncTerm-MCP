@@ -1,10 +1,9 @@
-mod choice;
 mod powershell_version;
 mod snapshot_system;
 #[cfg(windows)]
 mod windows_installations;
-pub(crate) use self::choice::ShellChoice;
 use self::snapshot_system::SnapshotSystem;
+use super::ShellChoice;
 use super::shims;
 use crate::foundation::environment::EnvironmentSnapshot;
 use crate::foundation::privileges::ShellIdentity;

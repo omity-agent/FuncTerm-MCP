@@ -87,7 +87,7 @@ single_parameter_run = false
 default_seconds = 16.0
 
 # MCP 工具 wait_timeout 接受的最小秒数，包含边界；命令行 --wait-timeout-min 可覆盖。
-minimum = 10.0
+minimum = 0.0
 
 # 可选的最大秒数，包含边界；不设置时无上限。命令行 --wait-timeout-max 可覆盖。
 # maximum = 60.0

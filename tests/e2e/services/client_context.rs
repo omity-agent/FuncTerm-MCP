@@ -26,9 +26,8 @@ fn new_tab_uses_client_path_after_daemon_startup() {
     let mut client_env = guard.env();
     client_env.push(("PATH".to_owned(), client_path));
     let tab = create_tab_with_env(&temp_root(), SHELL, &client_env);
-    let result = complete_command(&tab.tab_id, "functerm-client-path-probe");
-    assert_eq!(result.exit_code, Some(0_i32));
-    assert!(result.stdout.contains("FUNCTERM_CLIENT_PATH_PROBE"));
+    let result = complete_command(&tab, "functerm-client-path-probe");
+    result.assert_output(0, "FUNCTERM_CLIENT_PATH_PROBE");
 }
 #[test]
 fn new_tab_inherits_environment_from_each_client() {
@@ -51,7 +50,7 @@ fn new_tab_inherits_environment_from_each_client() {
             client_environment.push(("FUNCTERM_CLIENT_ENV_PROBE".to_owned(), expected.to_owned()));
         }
         let tab = create_tab_with_env(&temp_root(), SHELL, &client_environment);
-        let result = complete_command(&tab.tab_id, &environment_probe_command(expected));
+        let result = complete_command(&tab, &environment_probe_command(expected));
         assert_eq!(result.exit_code, Some(0_i32), "stderr: {}", result.stderr);
         assert!(result.stdout.contains("CLIENT_ENVIRONMENT_INHERITED"));
     }

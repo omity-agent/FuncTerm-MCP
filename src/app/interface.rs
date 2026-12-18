@@ -4,7 +4,7 @@ use crate::runtime::{
     protocol::{Request, format::line_terminated},
 };
 use crate::shell::ShellChoice;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use clap::{Parser, Subcommand};
 use core::num::NonZeroUsize;
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ pub(super) enum CliCommand {
     NewTab {
         #[arg(long)]
         starting_directory: Option<PathBuf>,
-        # [arg (long , default_value = "powershell" , value_parser = ShellChoice :: from_canonical_name)]
+        #[arg(long,default_value="powershell",value_parser=ShellChoice::from_canonical_name)]
         starting_shell: ShellChoice,
         #[arg(long)]
         no_profile: bool,
@@ -160,13 +160,10 @@ pub(crate) fn close_target(tab_id: Option<String>) -> Result<String> {
     if let Some(id) = tab_id {
         return Ok(id);
     }
-    let current = std::env::var(crate::shell::shims::TAB_ID_ENV)
-        .context("cannot identify current Tab; run --current inside a FuncTerm Tab")?;
-    ensure!(
-        !current.is_empty(),
-        "cannot identify current Tab; run --current inside a FuncTerm Tab"
-    );
-    Ok(current)
+    std::env::var(crate::shell::shims::TAB_ID_ENV)
+        .ok()
+        .filter(|id| !id.is_empty())
+        .context("cannot identify current Tab; run --current inside a FuncTerm Tab")
 }
 pub(crate) async fn execute(settings: &Settings, request: Request) -> Result<String> {
     let mut connection = client::DaemonClient::connect_or_start(settings).await?;

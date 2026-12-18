@@ -7,9 +7,21 @@ pub(crate) fn copy_once(source: &Path, destination: &Path) -> Result<()> {
     if destination.try_exists()? {
         return Ok(());
     }
-    publish_once(destination, |temporary| {
-        fs_err::copy(source, temporary.path()).map(|_| ())
-    })
+    let temporary = temporary_sibling(destination)?;
+    fs_err::copy(source, temporary.path())?;
+    match temporary.persist_noclobber(destination) {
+        Ok(_file) => Ok(()),
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => error
+            .file
+            .close()
+            .context("failed to remove unpublished temporary file"),
+        Err(error) => Err(error).with_context(|| {
+            format!(
+                "failed to atomically publish file {}",
+                destination.display()
+            )
+        }),
+    }
 }
 pub(crate) fn write_replace(destination: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     let mut temporary = temporary_sibling(destination)?;
@@ -21,30 +33,6 @@ pub(crate) fn write_replace(destination: &Path, contents: impl AsRef<[u8]>) -> R
         )
     })?;
     Ok(())
-}
-#[cfg(windows)]
-fn publish_once(
-    destination: &Path,
-    operation: impl FnOnce(&mut NamedTempFile) -> std::io::Result<()>,
-) -> Result<()> {
-    let mut temporary = temporary_sibling(destination)?;
-    operation(&mut temporary)?;
-    match temporary.persist_noclobber(destination) {
-        Ok(_file) => Ok(()),
-        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
-            error
-                .file
-                .close()
-                .context("failed to remove unpublished temporary file")?;
-            Ok(())
-        }
-        Err(error) => Err(error).with_context(|| {
-            format!(
-                "failed to atomically publish file {}",
-                destination.display()
-            )
-        }),
-    }
 }
 fn temporary_sibling(destination: &Path) -> Result<NamedTempFile> {
     let parent = destination

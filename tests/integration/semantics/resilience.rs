@@ -13,13 +13,13 @@ fn bash_empty_path_preserves_completion_and_dispatch() {
 fn assert_environment_change(change: &str) {
     let _guard = locked_with_env(&[]);
     for separated in [true, false] {
-        let tab = create_tab(&temp_dir("environment-changes"), "bash").tab_id;
+        let tab = create_tab(&temp_dir("environment-changes"), "bash");
         for source in [
             format!("{change}; printf 'CHANGED\\n'"),
             "printf 'NEXT_COMMAND\\n'; printf 'ERROR_STREAM\\n' >&2".to_owned(),
         ] {
             let result = complete_with_output(&tab, &source, separated);
-            let screen = parse_tab_view(&run_cli(&["view", &tab])).screen;
+            let screen = crate::support::tab_view(&tab).screen;
             assert_eq!(result.exit_code, Some(0_i32), "{result:?}\n{screen}");
             assert!(!screen.contains("command not found"), "{screen}");
         }
@@ -33,8 +33,7 @@ fn assert_environment_change(change: &str) {
 #[cfg(windows)]
 #[test]
 fn native_process_preserves_initial_console_title() {
-    let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("initial-console"), "powershell").tab_id;
+    let (_guard, tab) = crate::support::session("powershell");
     let initial = String::from_utf8(run_cli(&["view", &tab]).stdout).unwrap();
     let expected = tagged_content(&initial, "TITLE").unwrap();
     for separated in [false, true] {
@@ -66,7 +65,7 @@ fn window_title_persists_across_commands_and_tab_queries() {
             "console.log('NEXT')",
         ),
     ] {
-        let tab = create_tab(&temp_dir("persistent-title"), shell).tab_id;
+        let tab = create_tab(&temp_dir("persistent-title"), shell);
         if shell == "bash" {
             complete_command(
                 &tab,
@@ -92,14 +91,13 @@ fn window_title_persists_across_commands_and_tab_queries() {
 fn bash_exit_replays_separated_streams_to_the_screen_once() {
     let _guard = locked_with_env(&[]);
     for separated in [true, false] {
-        let tab = create_tab(&temp_dir("exit-streams"), "bash").tab_id;
+        let tab = create_tab(&temp_dir("exit-streams"), "bash");
         let result = complete_with_output(
             &tab,
             "printf 'LAST_STDOUT\\n'; printf 'LAST_STDERR\\n' >&2; exit 28",
             separated,
         );
-        assert_eq!(result.exit_code, Some(28_i32), "{result:?}");
-        assert!(result.stdout.contains("LAST_STDOUT"), "{result:?}");
+        result.assert_output(28, "LAST_STDOUT");
         assert!(
             format!("{}{}", result.stdout, result.stderr).contains("LAST_STDERR"),
             "{result:?}"
@@ -139,12 +137,12 @@ fn keyboard_roundtrip_preserves_supplementary_unicode() {
             2,
         ),
     ] {
-        let tab = create_tab(&temp_dir("unicode-input"), shell).tab_id;
+        let tab = create_tab(&temp_dir("unicode-input"), shell);
         let accepted = run_with_output(&tab, source, false, 0.0);
         assert!(manual_write(&tab, input.as_bytes(), 0.0).status.success());
         let result = wait_for_completion(&accepted);
         assert!(result.stdout.contains("VALUE=<🙂>"), "{shell}: {result:?}");
-        let screen = parse_tab_view(&run_cli(&["view", &tab])).screen;
+        let screen = crate::support::tab_view(&tab).screen;
         assert_eq!(screen.matches('🙂').count(), echoes, "{shell}: {screen}");
         assert!(!screen.contains('\u{fffd}'), "{shell}: {screen}");
     }
@@ -152,7 +150,7 @@ fn keyboard_roundtrip_preserves_supplementary_unicode() {
 #[test]
 fn idle_tab_survives_removal_of_empty_command_root() {
     let _guard = locked_with_env(&[]);
-    let tab = create_tab(&temp_dir("idle-tab"), crate::support::SHELL).tab_id;
+    let tab = create_tab(&temp_dir("idle-tab"), crate::support::SHELL);
     let assign = if cfg!(windows) {
         "$value = 42"
     } else {
