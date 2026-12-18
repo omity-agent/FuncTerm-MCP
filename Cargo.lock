@@ -154,7 +154,7 @@ dependencies = [
  "objc2-foundation",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -260,7 +260,7 @@ dependencies = [
 [[package]]
 name = "axum"
 version = "0.8.9"
-source = "git+https://github.com/tokio-rs/axum#8fefe6eabf9958e163a21293e4a1b02b44e8afd6"
+source = "git+https://github.com/tokio-rs/axum#b04b2988591c79793d964ebdac2b50e88eccc648"
 dependencies = [
  "axum-core",
  "bytes",
@@ -289,7 +289,7 @@ dependencies = [
 [[package]]
 name = "axum-core"
 version = "0.5.6"
-source = "git+https://github.com/tokio-rs/axum#8fefe6eabf9958e163a21293e4a1b02b44e8afd6"
+source = "git+https://github.com/tokio-rs/axum#b04b2988591c79793d964ebdac2b50e88eccc648"
 dependencies = [
  "bytes",
  "futures-core",
@@ -415,16 +415,16 @@ dependencies = [
 
 [[package]]
 name = "bon"
-version = "3.10.3"
-source = "git+https://github.com/elastio/bon#aa937c0c16dee3f35e8cc2968701f17796112f50"
+version = "3.11.0"
+source = "git+https://github.com/elastio/bon#e9881a74159c45fbc182ef9031fb61245deb0d6b"
 dependencies = [
  "bon-macros",
 ]
 
 [[package]]
 name = "bon-macros"
-version = "3.10.3"
-source = "git+https://github.com/elastio/bon#aa937c0c16dee3f35e8cc2968701f17796112f50"
+version = "3.11.0"
+source = "git+https://github.com/elastio/bon#e9881a74159c45fbc182ef9031fb61245deb0d6b"
 dependencies = [
  "darling 0.24.1",
  "ident_case",
@@ -467,7 +467,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "bytestring"
 version = "1.6.1"
-source = "git+https://github.com/actix/actix-net#190311771698c975c38e4197aef957700c3eb955"
+source = "git+https://github.com/actix/actix-net#e1030c38098618ae1a3765f8dab60938c2f54680"
 dependencies = [
  "bytes",
  "serde_core",
@@ -2452,7 +2452,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2665,7 +2665,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3435,8 +3435,8 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.15.0"
-source = "git+https://github.com/modelcontextprotocol/rust-sdk#ebb42a1f2c09a472bc19f4f90b03191b573243e6"
+version = "3.16.0"
+source = "git+https://github.com/modelcontextprotocol/rust-sdk#f774ca2dc7751f14f4add88c7c1d02b87f15c491"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3470,8 +3470,8 @@ dependencies = [
 
 [[package]]
 name = "rmcp-macros"
-version = "3.15.0"
-source = "git+https://github.com/modelcontextprotocol/rust-sdk#ebb42a1f2c09a472bc19f4f90b03191b573243e6"
+version = "3.16.0"
+source = "git+https://github.com/modelcontextprotocol/rust-sdk#f774ca2dc7751f14f4add88c7c1d02b87f15c491"
 dependencies = [
  "darling 0.24.1",
  "proc-macro2",
@@ -3502,7 +3502,7 @@ dependencies = [
 [[package]]
 name = "rubash"
 version = "1.5.7"
-source = "git+https://github.com/unixwin/rubash.git?branch=main#6bed68a4cfccf646f1ccff13e482fec7ac0583ac"
+source = "git+https://github.com/unixwin/rubash.git?branch=main#bad1ec0217eada2a570736c538d8e08b55a1212b"
 dependencies = [
  "libc",
  "os_pipe 1.2.4 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -3517,7 +3517,7 @@ dependencies = [
 [[package]]
 name = "rubash-build-info"
 version = "1.5.7"
-source = "git+https://github.com/unixwin/rubash.git?branch=main#6bed68a4cfccf646f1ccff13e482fec7ac0583ac"
+source = "git+https://github.com/unixwin/rubash.git?branch=main#bad1ec0217eada2a570736c538d8e08b55a1212b"
 dependencies = [
  "sha2",
 ]
@@ -4468,7 +4468,7 @@ checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
 [[package]]
 name = "tower-serve"
 version = "0.1.0"
-source = "git+https://github.com/tokio-rs/axum#8fefe6eabf9958e163a21293e4a1b02b44e8afd6"
+source = "git+https://github.com/tokio-rs/axum#b04b2988591c79793d964ebdac2b50e88eccc648"
 dependencies = [
  "axum-core",
  "futures-core",
