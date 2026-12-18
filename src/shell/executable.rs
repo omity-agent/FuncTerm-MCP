@@ -8,7 +8,7 @@ use self::snapshot_system::SnapshotSystem;
 use super::shims;
 use crate::foundation::environment::EnvironmentSnapshot;
 use crate::foundation::privileges::ShellIdentity;
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 pub(super) fn select_available_executable(
@@ -40,15 +40,13 @@ pub(super) fn select_available_executable(
                 .into_iter()
                 .flatten()
         })
-        .filter(
-            |path| match is_rejected_executable(choice, path, inherited_shim, environment) {
-                Ok(rejected) => !rejected,
-                Err(error) => {
-                    tracing::debug!(?path, %error, "executable inspection failed");
-                    false
-                }
-            },
-        );
+        .filter(|path| match is_inherited_shim(path, inherited_shim) {
+            Ok(rejected) => !rejected,
+            Err(error) => {
+                tracing::debug!(?path, %error, "executable inspection failed");
+                false
+            }
+        });
     if choice == ShellChoice::PowerShell {
         return powershell_version::select(matches, cwd, environment, identity);
     }
@@ -58,15 +56,6 @@ pub(super) fn select_available_executable(
             candidates.join(", ")
         )
     })
-}
-fn is_rejected_executable(
-    choice: ShellChoice,
-    path: &Path,
-    inherited_shim: Option<&OsStr>,
-    environment: &EnvironmentSnapshot,
-) -> Result<bool> {
-    Ok(is_inherited_shim(path, inherited_shim)?
-        || is_windows_subsystem_bash(choice, path, environment)?)
 }
 fn is_inherited_shim(path: &Path, inherited_shim: Option<&OsStr>) -> Result<bool> {
     #[cfg(windows)]
@@ -90,41 +79,6 @@ fn is_inherited_shim(path: &Path, inherited_shim: Option<&OsStr>) -> Result<bool
     };
     let configured_shim = Path::new(shim_dir);
     Ok(shims::path_equals(parent, configured_shim) || same_file(parent, configured_shim))
-}
-#[cfg(windows)]
-fn is_windows_subsystem_bash(
-    choice: ShellChoice,
-    path: &Path,
-    environment: &EnvironmentSnapshot,
-) -> Result<bool> {
-    if choice != ShellChoice::Bash {
-        return Ok(false);
-    }
-    let Some(system_root) = environment.value("SystemRoot") else {
-        bail!("SystemRoot is required to identify WSL Bash");
-    };
-    Ok(is_windows_subsystem_bash_path(path, Path::new(system_root)))
-}
-#[cfg(not(windows))]
-const fn is_windows_subsystem_bash(
-    _choice: ShellChoice,
-    _path: &Path,
-    _environment: &EnvironmentSnapshot,
-) -> Result<bool> {
-    Ok(false)
-}
-#[cfg(windows)]
-fn is_windows_subsystem_bash_path(path: &Path, system_root: &Path) -> bool {
-    executable_name_equals(path, "bash.exe")
-        && path
-            .parent()
-            .is_some_and(|parent| same_file(parent, &system_root.join("System32")))
-}
-#[cfg(windows)]
-fn executable_name_equals(path: &Path, expected: &str) -> bool {
-    path.file_name()
-        .and_then(std::ffi::OsStr::to_str)
-        .is_some_and(|name| name.eq_ignore_ascii_case(expected))
 }
 fn same_file(left: &Path, right: &Path) -> bool {
     let Ok(left_path) = left.canonicalize() else {

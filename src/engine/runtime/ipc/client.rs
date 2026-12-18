@@ -29,7 +29,7 @@ impl DaemonClient {
         if let Some(client) = Self::connect_if_running(settings).await? {
             return Ok(client);
         }
-        super::service_control::start(settings).await?;
+        super::service_control::execute(settings, super::service_control::Operation::Start).await?;
         Self::connect(settings).await
     }
     pub(crate) async fn call(&mut self, request: Request) -> Result<Payload> {

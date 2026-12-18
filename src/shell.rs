@@ -1,6 +1,3 @@
-use crate::foundation::config::Settings;
-use crate::foundation::environment::EnvironmentSnapshot;
-use crate::foundation::privileges::ShellIdentity;
 mod drivers;
 mod executable;
 pub(crate) mod frame;
@@ -13,21 +10,6 @@ use anyhow::{Context as _, Result};
 pub(crate) use executable::ShellChoice;
 use std::path::Path;
 impl ShellChoice {
-    pub(crate) fn executable_path(
-        self,
-        settings: &Settings,
-        environment: &EnvironmentSnapshot,
-        cwd: &Path,
-        identity: &ShellIdentity,
-    ) -> Result<std::path::PathBuf> {
-        executable::select_available_executable(
-            self,
-            self.executable_candidates(settings),
-            environment,
-            cwd,
-            identity,
-        )
-    }
     pub(crate) fn dispatch_wakeup(self, directory: &Path) -> Result<Option<String>> {
         drivers::dispatch_wakeup(self, directory)
     }

@@ -12,7 +12,16 @@ use event_listener::Event;
 use parking_lot::Mutex;
 pub(super) use server::Control;
 use std::path::PathBuf;
+pub(crate) struct Host {
+    pub(crate) service_name: String,
+    pub(crate) requests: tokio::sync::mpsc::Sender<HostedShutdown>,
+}
+pub(crate) struct HostedShutdown {
+    pub(crate) settled: Option<event_listener::EventListener>,
+    pub(crate) restart: Option<crate::engine::command_state::Restart>,
+}
 pub(super) struct Hub {
+    host: Arc<Host>,
     pub(super) marker: String,
     state: Mutex<State>,
     pub(super) changed: Arc<Event>,
@@ -29,9 +38,10 @@ struct Submission {
     pending: Option<Receipt>,
 }
 impl Hub {
-    fn new(route: ShellRoute, marker: String) -> Self {
+    fn new(route: ShellRoute, marker: String, host: Arc<Host>) -> Self {
         Self {
             marker,
+            host,
             changed: Arc::default(),
             state: Mutex::new(State {
                 ready: false,

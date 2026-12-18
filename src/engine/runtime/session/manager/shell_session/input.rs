@@ -33,8 +33,13 @@ impl ShellSession {
         reason = "borrow the request payload without cloning its text or bytes"
     )]
     fn write_keyboard(&self, command_id: &str, input: &KeyboardInput) -> Result<InputDelivery> {
+        let choice = self.current_choice();
         let shell_bytes = match input {
-            KeyboardInput::Text(text) => self.current_choice().keyboard_bytes(text.as_bytes()),
+            KeyboardInput::Text(text) => choice.keyboard_bytes(text.as_bytes()),
+            #[cfg(windows)]
+            KeyboardInput::Bytes(bytes) if choice == crate::shell::ShellChoice::Bash => {
+                choice.keyboard_bytes(bytes)
+            }
             KeyboardInput::Bytes(bytes) => Cow::Borrowed(bytes.as_slice()),
         };
         let batch = InputBatch::from_bytes(&shell_bytes);

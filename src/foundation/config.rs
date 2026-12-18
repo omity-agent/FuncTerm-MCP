@@ -47,6 +47,7 @@ pub(crate) struct ShellSettings {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Executables {
     pub(crate) powershell: Vec<String>,
+    #[cfg(unix)]
     pub(crate) bash: Vec<String>,
     pub(crate) nushell: Vec<String>,
     pub(crate) zsh: Vec<String>,
@@ -108,6 +109,7 @@ pub(crate) fn load() -> Result<Settings> {
     let executables = &mut settings.shell.executables;
     for (name, candidates) in [
         ("FUNCTERM_POWERSHELL", &mut executables.powershell),
+        #[cfg(unix)]
         ("FUNCTERM_BASH", &mut executables.bash),
         ("FUNCTERM_NUSHELL", &mut executables.nushell),
         ("FUNCTERM_ZSH", &mut executables.zsh),

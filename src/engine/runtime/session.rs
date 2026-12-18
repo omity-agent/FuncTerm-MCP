@@ -1,4 +1,5 @@
 mod control;
+pub(crate) use control::{Host, HostedShutdown};
 mod keyboard;
 mod manager;
 pub(crate) mod records;

@@ -206,6 +206,8 @@ rustix = { version = "*", features = ["process"] }
 tokio = { version = "*", features = ["io-util", "process"] }
 
 [target.'cfg(windows)'.dependencies]
+niubash-runtime = { git = "https://github.com/unixwin/niubash" }
+rubash = { git = "https://github.com/unixwin/rubash.git", branch = "main" }
 gpuviewer-core = { git = "https://github.com/singhpratech/gpuviewer", default-features = false, features = [
     "wddm",
 ] }
@@ -237,3 +239,6 @@ reqwest = { git = "https://github.com/seanmonstar/reqwest", default-features = f
 ] }
 sse-parse = { git = "https://github.com/hey-jj/sse-parse" }
 tokio = { version = "*", features = ["io-util"] }
+
+[patch.crates-io]
+ruline = { git = "https://github.com/unixwin/ruline" }

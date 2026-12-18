@@ -19,6 +19,7 @@ impl Control {
         route: ShellRoute,
         variables: &mut Vec<(OsString, OsString)>,
         settings: &IpcSettings,
+        host: Arc<super::Host>,
         #[cfg(unix)] root: &Path,
         #[cfg(unix)] identity: &crate::foundation::privileges::ShellIdentity,
     ) -> Result<Self> {
@@ -43,11 +44,15 @@ impl Control {
             identity.secure_socket(Path::new(&path))?;
             socket
         };
+        variables.push((
+            shims::HOST_SERVICE_ENV.into(),
+            host.service_name.as_str().into(),
+        ));
         variables.push((shims::CONTROL_ENV.into(), path.into()));
         variables.push((shims::KEY_ENV.into(), key.clone().into()));
         let marker = nanoid::nanoid!().to_string();
         variables.push((shims::MARKER_ENV.into(), marker.clone().into()));
-        let hub = Arc::new(Hub::new(route, marker));
+        let hub = Arc::new(Hub::new(route, marker, host));
         let shared = Arc::clone(&hub);
         let limit = settings.max_frame_bytes;
         let worker = tokio::spawn(async move {
@@ -92,6 +97,37 @@ async fn serve(stream: LocalSocketStream, hub: Arc<Hub>, key: &str, limit: usize
     let frame = id.parse()?;
     while let Some(line) = lines.next().await {
         let request = sonic_rs::from_str(&line?)?;
+        if let crate::engine::command_state::Request::Daemon {
+            service_name,
+            force,
+            restart,
+        } = request
+        {
+            use crate::engine::command_state::DaemonReply;
+            let response = if service_name != hub.host.service_name {
+                DaemonReply::OtherService
+            } else if !force {
+                DaemonReply::ForceRequired
+            } else if let Ok(permit) = hub.host.requests.try_reserve() {
+                let settled = {
+                    let state = hub.state.lock();
+                    ensure!(state.route.frame.id() == frame, "inactive shell frame");
+                    state
+                        .active
+                        .as_ref()
+                        .map(|active| active.record.settled.listen())
+                };
+                lines
+                    .send(sonic_rs::to_string(&DaemonReply::Accepted)?)
+                    .await?;
+                permit.send(super::HostedShutdown { settled, restart });
+                continue;
+            } else {
+                DaemonReply::Busy
+            };
+            lines.send(sonic_rs::to_string(&response)?).await?;
+            continue;
+        }
         let reply = tokio::select! {
             response=hub.handle(frame,request)=>response?,
             next=lines.next()=> {

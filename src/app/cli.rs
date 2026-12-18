@@ -71,28 +71,18 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         CliCommand::Mcp(options) => options.run().await,
         CliCommand::Daemon { command } => {
             let mut settings = config::load()?;
-            let message = match command {
+            let operation = match command {
                 DaemonCommand::Start(options) => {
                     options.apply(&mut settings);
-                    if service_control::start(&settings).await? {
-                        "daemon started"
-                    } else {
-                        "daemon is already running"
-                    }
+                    service_control::Operation::Start
                 }
-                DaemonCommand::Stop => {
-                    if service_control::stop(&settings).await? {
-                        "daemon stopped"
-                    } else {
-                        "daemon is not running"
-                    }
-                }
-                DaemonCommand::Restart(options) => {
+                DaemonCommand::Stop { force } => service_control::Operation::Stop { force },
+                DaemonCommand::Restart { options, force } => {
                     options.apply(&mut settings);
-                    service_control::restart(&settings).await?;
-                    "daemon restarted"
+                    service_control::Operation::Restart { force }
                 }
             };
+            let message = service_control::execute(&settings, operation).await?;
             print_result(Ok(message.to_owned()))
         }
         CliCommand::Close { tab_id, current: _ } => {

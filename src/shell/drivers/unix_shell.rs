@@ -1,7 +1,7 @@
 use super::{DriverStartup, StartupContext, os_strings_lower};
 use crate::shell::quote;
 use crate::shell::shims::CURRENT_SHELL_ENV;
-use crate::shell::wrappers::{VariableNamespace, bash_wrapper, startup_environment, zsh_wrapper};
+use crate::shell::wrappers::{VariableNamespace, startup_environment, zsh_wrapper};
 use anyhow::{Context as _, Result};
 pub(super) fn interactive_arguments(
     choice: crate::shell::ShellChoice,
@@ -18,6 +18,7 @@ pub(super) fn interactive_arguments(
                 && matches!(value.as_str(), "--no-rcs" | "-f"))
     })
 }
+#[cfg(unix)]
 pub(super) fn bash_startup(context: StartupContext<'_>) -> Result<DriverStartup> {
     let init_path = context.startup_directory.join("bash_init.sh");
     let profile = if context.load_profile {
@@ -35,7 +36,12 @@ if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
     builtin bind '"\C-j": accept-line'
     "#;
     let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
-    let initialization = initialization_script(context, "bash", &bash_wrapper(), restore)?;
+    let initialization = initialization_script(
+        context,
+        "bash",
+        &crate::shell::wrappers::bash_wrapper(),
+        restore,
+    )?;
     let style = if context.ignore_shell_style {
         BASH_PLAIN_STYLE
     } else {
@@ -113,6 +119,7 @@ pub(super) fn zsh_startup(context: StartupContext<'_>) -> Result<DriverStartup> 
         )],
     })
 }
+#[cfg(unix)]
 const BASH_PLAIN_STYLE: &str = "builtin export NO_COLOR=1
 builtin unset PROMPT_COMMAND
 builtin export PS0=''

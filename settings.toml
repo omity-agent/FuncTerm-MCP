@@ -126,7 +126,7 @@ tabs = "Tab 是有状态的持久会话。\n提示：可通过命令改变 CWD�
 
 [mcp.tools.new_tab.items]
 starting_directory = "初始位置"
-starting_shell = "启动时使用的命令环境。\n在 Windows 系统上：Bash 对应 MSYS2 Bash 或 Git Bash；Z shell 不可用；不建议使用 CMD。"
+starting_shell = "启动时使用的命令环境。\n在 Windows 系统上：Z shell 不可用；不建议使用 CMD。"
 elevated = ""
 
 [mcp.tools.manual_write]
@@ -191,9 +191,11 @@ parameters.single_parameter_run = "Accept a single script parameter for the HTTP
 
 [cli.commands.daemon.commands.stop]
 description = "Stop the daemon and terminate tabs and running commands."
+parameters.force = "Allow stopping the daemon that hosts the current Tab."
 
 [cli.commands.daemon.commands.restart]
 description = "Stop the daemon, then start a fresh instance."
+parameters.force = "Allow restarting the daemon that hosts the current Tab."
 parameters.single_parameter_run = "Accept a single script parameter for the HTTP run tool."
 
 [cli.commands.new-tab]

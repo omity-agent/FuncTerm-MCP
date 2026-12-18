@@ -19,6 +19,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 pub(super) struct ShellLauncher {
     settings: Settings,
+    host: Arc<crate::runtime::session::Host>,
     stopping: tokio_util::sync::CancellationToken,
     generation_root: std::path::PathBuf,
     shim_dir: std::path::PathBuf,
@@ -26,7 +27,10 @@ pub(super) struct ShellLauncher {
     runtime_root: std::path::PathBuf,
 }
 impl ShellLauncher {
-    pub(super) fn new(settings: Settings) -> Result<Self> {
+    pub(super) fn new(
+        settings: Settings,
+        host: Arc<crate::runtime::session::Host>,
+    ) -> Result<Self> {
         let root = temp::daemon_root()?;
         temp::clear_service_runtime(&root, &settings.daemon.service_name)?;
         let generation = format!("{}-{}", std::process::id(), nanoid::nanoid!());
@@ -35,6 +39,7 @@ impl ShellLauncher {
         let shim_dir = temp::shim_directory(&generation_root);
         Ok(Self {
             settings,
+            host,
             stopping: tokio_util::sync::CancellationToken::new(),
             generation_root,
             shim_dir,
@@ -105,6 +110,7 @@ impl ShellLauncher {
             route,
             &mut variables,
             &self.settings.ipc,
+            Arc::clone(&self.host),
             #[cfg(unix)]
             &self.runtime_root,
             #[cfg(unix)]

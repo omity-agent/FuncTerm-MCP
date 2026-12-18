@@ -3,16 +3,26 @@ use crate::foundation::config::Settings;
 use crate::runtime::daemon::dispatch::Dispatcher;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
-use axum::Router;
+use axum::{
+    Router,
+    body::Body,
+    extract::{Request, State},
+    http::Method,
+    middleware::{self, Next},
+    response::Response,
+};
 use core::net::SocketAddr;
+use futures_util::{StreamExt as _, stream};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
 use tokio::{net::TcpListener, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 pub(crate) struct HttpServer {
     address: SocketAddr,
     cancellation: CancellationToken,
+    responses: TaskTracker,
     task: Option<JoinHandle<()>>,
 }
 impl HttpServer {
@@ -48,7 +58,14 @@ impl HttpServer {
         )?;
         let service =
             StreamableHttpService::new(move || Ok(handler.clone()), Arc::new(sessions), config);
-        let router = Router::new().route_service(&path, service);
+        let responses = TaskTracker::new();
+        let router =
+            Router::new()
+                .route_service(&path, service)
+                .layer(middleware::from_fn_with_state(
+                    responses.clone(),
+                    track_response,
+                ));
         let shutdown = cancellation.clone();
         let task = tokio::spawn(async move {
             axum::serve(listener, router)
@@ -59,6 +76,7 @@ impl HttpServer {
         Ok(Self {
             address,
             cancellation,
+            responses,
             task: Some(task),
         })
     }
@@ -76,7 +94,13 @@ impl HttpServer {
             Err(error) => anyhow::Error::new(error).context("MCP HTTP task failed"),
         }
     }
-    pub(crate) async fn stop(mut self, timeout: core::time::Duration) -> Result<()> {
+    pub(crate) async fn stop(mut self, timeout: core::time::Duration, drain: bool) -> Result<()> {
+        if drain {
+            self.responses.close();
+            tokio::time::timeout(timeout, self.responses.wait())
+                .await
+                .context("MCP HTTP responses did not finish before shutdown")?;
+        }
         self.cancellation.cancel();
         if let Some(task) = self.task.as_mut() {
             tokio::time::timeout(timeout, task)
@@ -87,6 +111,21 @@ impl HttpServer {
         self.task.take();
         Ok(())
     }
+}
+async fn track_response(
+    State(responses): State<TaskTracker>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.method() != Method::POST {
+        return next.run(request).await;
+    }
+    let active = responses.token();
+    next.run(request).await.map(|body| {
+        Body::from_stream(stream::unfold((body.into_data_stream(), active), |(mut data, token)| async move {
+            data.next().await.map(|chunk| (chunk, (data, token)))
+        }))
+    })
 }
 impl Drop for HttpServer {
     fn drop(&mut self) {

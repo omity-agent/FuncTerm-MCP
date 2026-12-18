@@ -135,8 +135,16 @@ pub(super) enum CliCommand {
 #[derive(Subcommand)]
 pub(super) enum DaemonCommand {
     Start(RunModeOptions),
-    Stop,
-    Restart(RunModeOptions),
+    Stop {
+        #[arg(long)]
+        force: bool,
+    },
+    Restart {
+        #[command(flatten)]
+        options: RunModeOptions,
+        #[arg(long)]
+        force: bool,
+    },
 }
 #[derive(Default, clap::Args)]
 pub(super) struct RunModeOptions {

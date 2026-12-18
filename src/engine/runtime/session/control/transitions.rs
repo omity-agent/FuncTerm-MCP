@@ -52,7 +52,14 @@ impl State {
                 cwd,
                 command,
             } => self.enter(child, cwd, command.as_deref()),
-            Request::Claim | Request::Ready | Request::Leave { child: _ } => {
+            Request::Daemon {
+                service_name: _,
+                force: _,
+                restart: _,
+            }
+            | Request::Claim
+            | Request::Ready
+            | Request::Leave { child: _ } => {
                 anyhow::bail!("invalid control transition")
             }
         }

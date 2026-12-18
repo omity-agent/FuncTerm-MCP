@@ -11,6 +11,7 @@ pub(super) struct CommandRecord {
     marker: String,
     pub(super) id: String,
     pub(super) report: std::sync::OnceLock<CommandReport>,
+    pub(super) settled: event_listener::Event,
     pub(super) released: tokio_util::sync::CancellationToken,
 }
 pub(super) fn create_record(
@@ -33,6 +34,7 @@ pub(super) fn create_record(
         marker: marker.to_owned(),
         id: command_id,
         report: std::sync::OnceLock::new(),
+        settled: event_listener::Event::new(),
         released: tokio_util::sync::CancellationToken::new(),
         directory: command_dir,
     })

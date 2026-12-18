@@ -1,3 +1,4 @@
+extern crate alloc;
 #[path = "mcp/wire/coexistence.rs"]
 mod coexistence;
 #[path = "mcp/presentation/detection.rs"]
@@ -87,4 +88,53 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
     let recovered = session.execute(tab, "echo DISPATCH_RECOVERED", true, 5.0);
     assert!(text(command_result(&recovered), "/stdout").contains("DISPATCH_RECOVERED"));
     assert!(!directory.join("rejected.txt").exists());
+}
+#[test]
+fn hosted_daemon_control_returns_the_command_result_before_shutdown() {
+    use crate::support::{create_tab, locked_with_env, run_cli, temp_root};
+    use alloc::rc::Rc;
+    #[cfg(windows)]
+    let helper = "& $env:FUNCTERM_HELPER_EXECUTABLE";
+    #[cfg(unix)]
+    let helper = "\"$FUNCTERM_HELPER_EXECUTABLE\"";
+    for action in ["stop", "restart"] {
+        let daemon = Rc::new(locked_with_env(&[]));
+        let mut stdio = McpSession::on(&daemon, &["--no-profile"]);
+        let tab = create_tab(&temp_root(), execution::SHELL).tab_id;
+        let command = format!("{helper} daemon {action}");
+        let rejected = stdio.execute(&tab, &command, true, 10.0);
+        let result = command_result(&rejected);
+        wire::assert_field(result, "/exit_code", 1_i32);
+        assert!(text(result, "/stderr").contains("--force"), "{rejected}");
+        let forced = format!("{command} --force");
+        let response = if action == "stop" {
+            stdio.execute(&tab, &forced, true, 10.0)
+        } else {
+            let mut http = http_peer::HttpSession::new(&daemon, "2025-11-25");
+            http.call(
+                "run",
+                json!({
+                    "commands": [{"tab_id": tab, "command": forced, "separate_output": false}],
+                    "wait_timeout": 10_u64
+                }),
+            )
+        };
+        wire::assert_finished_output(
+            command_result(&response),
+            if action == "stop" {
+                "/stdout"
+            } else {
+                "/output"
+            },
+            &format!("daemon {action} requested"),
+        );
+        let status = run_cli(&["daemon", "stop"]);
+        assert!(status.status.success(), "{status:?}");
+        let expected = if action == "stop" {
+            "daemon is not running"
+        } else {
+            "daemon stopped"
+        };
+        assert_eq!(String::from_utf8(status.stdout).unwrap().trim(), expected);
+    }
 }

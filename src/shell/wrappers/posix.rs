@@ -5,6 +5,7 @@ use crate::foundation::contract::HELPER_EXECUTABLE_ENV;
 use crate::shell::shims::{SESSION_ROOT_ENV, SHIM_DIR_ENV};
 pub(super) use dialect::PosixDialect;
 pub(in crate::shell) use dispatch::script as posix_dispatch_script;
+#[cfg(unix)]
 pub(in crate::shell) fn bash_wrapper() -> String {
     let wrapper = format!(
         "set +o history

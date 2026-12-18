@@ -44,3 +44,22 @@ fn piped_bash_does_not_take_over_the_terminal() {
         assert_parent(&created.tab_id, parent);
     }
 }
+#[cfg(windows)]
+#[test]
+fn bash_runs_commands_and_scripts_without_a_system_shell() {
+    let guard = crate::support::locked_with_env(&[]);
+    let cwd = crate::support::temp_dir("embedded bash");
+    let mut env = guard.env();
+    env.push(("PATH".to_owned(), cwd.to_str().unwrap().to_owned()));
+    let tab = crate::support::create_tab_with_env(&cwd, "bash", &env);
+    std::fs::write(cwd.join("args.sh"), "printf '%s' \"$1\"; exit 17").unwrap();
+    for command in [
+        r#"bash -c 'printf "%s" "$1"; exit 17' label 'two words'"#,
+        "bash args.sh 'two words'",
+        r#"printf 'two words\n' | { read -r input; printf '%s' "$input"; exit 17; }"#,
+    ] {
+        let result = complete_command(&tab.tab_id, command);
+        assert_eq!(result.exit_code, Some(17_i32), "{result:?}");
+        assert_eq!(result.stdout.trim(), "two words");
+    }
+}

@@ -14,6 +14,7 @@ mod control_signal;
 pub(crate) mod dispatch;
 pub(crate) mod report;
 pub(crate) mod resource_alerts;
+mod termination;
 pub(crate) async fn run(settings: Settings) -> Result<()> {
     crate::engine::init_diagnostics(&settings.diagnostics.filter)?;
     let mut startup_reporter = StartupReporter::from_env();
@@ -28,12 +29,17 @@ pub(crate) async fn run(settings: Settings) -> Result<()> {
 async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -> Result<()> {
     control_signal::enable_ctrl_c_for_descendants()?;
     let service_name = settings.daemon.service_name.clone();
-    let _daemon_instance = crate::runtime::daemon_lock::acquire_instance(&settings)?;
+    let instance = crate::runtime::daemon_lock::acquire_instance(&settings)?;
     let ipc = settings.ipc.clone();
-    let shutdown_timeout = settings.daemon.shutdown_timeout()?;
+    let configuration = settings.clone();
     let measure_processing = settings.diagnostics.processing_timing;
     let http_settings = settings.clone();
-    let handler = tokio::task::spawn_blocking(move || Dispatcher::new(settings))
+    let (requests, mut hosted) = mpsc::channel(1);
+    let host = Arc::new(crate::runtime::session::Host {
+        service_name: service_name.clone(),
+        requests,
+    });
+    let handler = tokio::task::spawn_blocking(move || Dispatcher::new(settings, host))
         .await
         .context("daemon initialization worker failed")??;
     let dispatcher = Arc::new(handler);
@@ -59,7 +65,8 @@ async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -
                 }
                 Err(error) => break Err(error).context("failed to accept IPC request"),
             },
-            Some(connection) = shutdown_requests.recv() => break Ok(connection),
+            Some(connection) = shutdown_requests.recv() => break Ok(termination::Shutdown::External(connection)),
+            Some(request) = hosted.recv() => break Ok(termination::Shutdown::Hosted(request)),
             error = http.failure() => break Err(error),
             Some(result) = workers.join_next(), if !workers.is_empty() => {
                 report_worker(result);
@@ -68,34 +75,16 @@ async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -
     };
     drop(listener);
     drop(shutdown_requests);
-    workers.abort_all();
-    while let Some(result) = workers.join_next().await {
-        report_worker(result);
-    }
-    let (http_stopped, stopped) = tokio::join!(http.stop(shutdown_timeout), dispatcher.shutdown());
-    if let Err(error) = http_stopped.as_ref() {
-        tracing::error!("MCP HTTP shutdown failed");
-        tracing::debug!(
-            error = format!("{error:#}"),
-            "MCP HTTP shutdown failure details"
-        );
-    }
-    if let Err(error) = stopped.as_ref() {
-        tracing::error!("terminal session shutdown failed");
-        tracing::debug!(
-            error = format!("{error:#}"),
-            "terminal session shutdown failure details"
-        );
-    }
-    let mut shutdown_connection = shutdown_reason?;
-    let completion = http_stopped.and(stopped);
-    let response = response_from(
-        completion.as_ref().map(|&()| Payload::ShutdownComplete),
-        None,
-    );
-    let sent = shutdown_connection.send(response).await;
-    completion?;
-    sent.context("failed to acknowledge daemon shutdown")
+    drop(hosted);
+    termination::finish(
+        shutdown_reason,
+        workers,
+        http,
+        &dispatcher,
+        instance,
+        configuration,
+    )
+    .await
 }
 fn report_worker(result: Result<Result<()>, tokio::task::JoinError>) {
     match result {
@@ -175,7 +164,11 @@ async fn serve_connection(
     shutdown: mpsc::Sender<ServerConnection>,
     measure_processing: bool,
 ) -> Result<()> {
-    while let Some(request) = connection.receive_or_eof().await? {
+    while let Some(request) = tokio::select! {
+        biased;
+        () = shutdown.closed() => None,
+        incoming = connection.receive_or_eof() => incoming?,
+    } {
         if matches!(request, Request::Shutdown) {
             shutdown
                 .send(connection)

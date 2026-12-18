@@ -6,9 +6,11 @@ use functerm::shell::quote;
 use std::path::PathBuf;
 pub(super) fn start_runtime(label: &str) -> (TestGuard, PathBuf, &'static str) {
     let python = required_executable(&["python3", "python"]);
+    #[cfg(unix)]
     let bash = required_executable(&["bash"]);
     let guard = locked_with_env(&[
         ("FUNCTERM_PYTHON", python.to_str().unwrap()),
+        #[cfg(unix)]
         ("FUNCTERM_BASH", bash.to_str().unwrap()),
     ]);
     (guard, temp_dir(label), parent_shell())

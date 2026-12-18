@@ -12,7 +12,6 @@ use crate::shell::frame::ShellFrame;
 use alloc::sync::Arc;
 use anyhow::{Result, ensure};
 use core::time::Duration;
-use event_listener::Event;
 use std::sync::OnceLock;
 use std::time::Instant;
 use tokio::sync::Mutex;
@@ -25,7 +24,6 @@ pub(in crate::engine::runtime::session::manager) struct ManagedCommand {
     pub(super) outcome: OnceLock<Result<SettledCommand, String>>,
     pub(super) capture: Arc<CommandCapture>,
     pub(super) tokenizer: Arc<OutputTokenizer>,
-    pub(super) settled: Event,
 }
 pub(super) struct ManagedCommandState {
     pub(super) interrupted: bool,
@@ -58,7 +56,6 @@ impl ManagedCommand {
             }),
             capture,
             tokenizer,
-            settled: Event::new(),
         }
     }
     pub(in crate::engine::runtime::session::manager) fn id(&self) -> &str {
@@ -84,7 +81,7 @@ impl ManagedCommand {
         &self,
         limit: Duration,
     ) -> Result<()> {
-        wait_until(&self.settled, limit, || Ok(self.is_settled())).await?;
+        wait_until(&self.record.settled, limit, || Ok(self.is_settled())).await?;
         Ok(())
     }
     pub(super) fn is_settled(&self) -> bool {

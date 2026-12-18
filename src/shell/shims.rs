@@ -11,6 +11,8 @@ pub(crate) struct ManagedEnvironment {
     pub(crate) variables: Vec<(OsString, OsString)>,
     pub(crate) executable: PathBuf,
 }
+#[cfg(windows)]
+pub(crate) const BASH_SESSION: &str = "--functerm-session";
 pub(crate) const CURRENT_SHELL_ENV: &str = "FUNCTERM_CURRENT_SHELL";
 pub(crate) const FRAME_ID_ENV: &str = "FUNCTERM_FRAME_ID";
 pub(crate) const CONTROL_ENV: &str = "FUNCTERM_CONTROL";
@@ -23,7 +25,9 @@ pub(crate) const PATH_ENV: &str = "PATH";
 pub(crate) const SESSION_ROOT_ENV: &str = "FUNCTERM_SESSION_ROOT";
 pub(crate) const SHIM_DIR_ENV: &str = "FUNCTERM_SHIM_DIR";
 pub(crate) const TAB_ID_ENV: &str = "FUNCTERM_TAB_ID";
-pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 19] = [
+pub(crate) const HOST_SERVICE_ENV: &str = "FUNCTERM_HOST_SERVICE";
+pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 20] = [
+    HOST_SERVICE_ENV,
     TAB_ID_ENV,
     DAEMON_SERVICE_NAME_ENV,
     SHIM_DIR_ENV,
@@ -54,7 +58,19 @@ pub(crate) fn environment(
     cwd: &Path,
     identity: &ShellIdentity,
 ) -> Result<ManagedEnvironment> {
-    let executable = current_shell.executable_path(settings, &inherited, cwd, identity)?;
+    let resolve = |choice: ShellChoice| -> Result<PathBuf> {
+        let Some(candidates) = choice.executable_candidates(settings) else {
+            return Ok(shim_dir.join(format!(
+                "{}{}",
+                choice.canonical_name(),
+                std::env::consts::EXE_SUFFIX
+            )));
+        };
+        super::executable::select_available_executable(
+            choice, candidates, &inherited, cwd, identity,
+        )
+    };
+    let executable = resolve(current_shell)?;
     let current_exe = std::env::current_exe().context("failed to resolve current executable")?;
     let inherited_shim = inherited.value(SHIM_DIR_ENV);
     let path = prepend_path(shim_dir, inherited.value(PATH_ENV), inherited_shim)?;
@@ -78,10 +94,14 @@ pub(crate) fn environment(
         ),
     ];
     for &shell in ShellChoice::all() {
+        #[cfg(windows)]
+        if shell == ShellChoice::Bash {
+            continue;
+        }
         let resolved = if shell == current_shell {
             Ok(executable.clone())
         } else {
-            shell.executable_path(settings, &inherited, cwd, identity)
+            resolve(shell)
         };
         if let Ok(resolved_path) = resolved {
             env.push((

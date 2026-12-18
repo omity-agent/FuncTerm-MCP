@@ -1,42 +1,94 @@
 use super::{client, daemon_spawn, lock};
+use crate::engine::command_state::{self, DaemonReply, Restart};
 use crate::foundation::config::Settings;
 use crate::runtime::protocol::Request;
 use anyhow::{Context as _, Result, bail};
 #[derive(Clone, Copy)]
-enum Operation {
+pub(crate) enum Operation {
     Start,
-    Stop,
-    Restart,
+    Stop { force: bool },
+    Restart { force: bool },
 }
-pub(crate) async fn start(settings: &Settings) -> Result<bool> {
-    serialized(settings, Operation::Start).await
-}
-pub(crate) async fn stop(settings: &Settings) -> Result<bool> {
-    serialized(settings, Operation::Stop).await
-}
-pub(crate) async fn restart(settings: &Settings) -> Result<()> {
-    serialized(settings, Operation::Restart).await?;
-    Ok(())
-}
-async fn serialized(settings: &Settings, operation: Operation) -> Result<bool> {
+pub(crate) async fn execute(settings: &Settings, operation: Operation) -> Result<&'static str> {
     let configuration = settings.clone();
     tokio::task::spawn_blocking(move || {
+        if let Some(reply) = control_host(&configuration, operation)? {
+            return Ok(reply);
+        }
         let _lifecycle_lock = lock::acquire_startup(&configuration)?;
-        tokio::runtime::Handle::current().block_on(async {
-            match operation {
-                Operation::Start => start_locked(&configuration).await,
-                Operation::Stop => stop_locked(&configuration).await,
-                Operation::Restart => {
-                    stop_locked(&configuration).await?;
-                    start_locked(&configuration).await
-                }
-            }
-        })
+        tokio::runtime::Handle::current().block_on(execute_locked(&configuration, operation))
     })
     .await
     .context("daemon lifecycle worker failed")?
 }
-async fn start_locked(settings: &Settings) -> Result<bool> {
+fn control_host(settings: &Settings, operation: Operation) -> Result<Option<&'static str>> {
+    if std::env::var_os(crate::shell::shims::HOST_SERVICE_ENV).as_deref()
+        != Some(std::ffi::OsStr::new(&settings.daemon.service_name))
+    {
+        return Ok(None);
+    }
+    let (force, restart) = match operation {
+        Operation::Start => return Ok(None),
+        Operation::Stop { force } => (force, None),
+        Operation::Restart { force } => (
+            force,
+            Some(Restart {
+                single_parameter_run: settings.mcp.single_parameter_run,
+            }),
+        ),
+    };
+    let response = command_state::query(&command_state::Request::Daemon {
+        service_name: settings.daemon.service_name.clone(),
+        force,
+        restart,
+    })
+    .context("cannot contact the daemon hosting this Tab")?;
+    match response {
+        DaemonReply::OtherService => Ok(None),
+        DaemonReply::ForceRequired => {
+            bail!("Cannot stop or restart the daemon hosting this Tab without --force")
+        }
+        DaemonReply::Busy => bail!("Daemon shutdown is already in progress"),
+        DaemonReply::Accepted => Ok(Some(if restart.is_some() {
+            "daemon restart requested"
+        } else {
+            "daemon stop requested"
+        })),
+    }
+}
+async fn execute_locked(settings: &Settings, operation: Operation) -> Result<&'static str> {
+    match operation {
+        Operation::Start => Ok(if start_locked(settings).await? {
+            "daemon started"
+        } else {
+            "daemon is already running"
+        }),
+        Operation::Stop { force: _ } => Ok(if stop_locked(settings).await? {
+            "daemon stopped"
+        } else {
+            "daemon is not running"
+        }),
+        Operation::Restart { force: _ } => {
+            stop_locked(settings).await?;
+            start_locked(settings).await?;
+            Ok("daemon restarted")
+        }
+    }
+}
+async fn stop_locked(settings: &Settings) -> Result<bool> {
+    let Some(mut connection) = client::DaemonClient::connect_if_running(settings).await? else {
+        return Ok(false);
+    };
+    tokio::time::timeout(
+        settings.daemon.shutdown_timeout()?,
+        connection.call(Request::Shutdown),
+    )
+    .await
+    .context("daemon did not shut down before the IPC shutdown timeout")??;
+    lock::wait_for_exit(settings)?;
+    Ok(true)
+}
+pub(crate) async fn start_locked(settings: &Settings) -> Result<bool> {
     if client::probe(settings).await? {
         return Ok(false);
     }
@@ -57,17 +109,4 @@ async fn start_locked(settings: &Settings) -> Result<bool> {
         return Ok(true);
     }
     bail!("daemon startup completed without accepting IPC connections")
-}
-async fn stop_locked(settings: &Settings) -> Result<bool> {
-    let Some(mut connection) = client::DaemonClient::connect_if_running(settings).await? else {
-        return Ok(false);
-    };
-    tokio::time::timeout(
-        settings.daemon.shutdown_timeout()?,
-        connection.call(Request::Shutdown),
-    )
-    .await
-    .context("daemon did not shut down before the IPC shutdown timeout")??;
-    lock::wait_for_exit(settings)?;
-    Ok(true)
 }

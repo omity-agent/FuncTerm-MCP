@@ -9,9 +9,12 @@ pub(crate) struct Dispatcher {
     resources: Option<ResourceMonitor>,
 }
 impl Dispatcher {
-    pub(super) fn new(settings: Settings) -> Result<Self> {
+    pub(super) fn new(
+        settings: Settings,
+        host: Arc<crate::runtime::session::Host>,
+    ) -> Result<Self> {
         let resource_settings = settings.daemon.resource_alerts;
-        let manager = Arc::new(Manager::new(settings)?);
+        let manager = Arc::new(Manager::new(settings, host)?);
         Ok(Self {
             manager,
             resources: ResourceMonitor::start(resource_settings),

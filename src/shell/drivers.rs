@@ -27,7 +27,13 @@ pub(crate) struct DriverStartup {
 pub(crate) fn startup(choice: ShellChoice, context: StartupContext<'_>) -> Result<DriverStartup> {
     match choice {
         ShellChoice::PowerShell => powershell::startup(context),
+        #[cfg(unix)]
         ShellChoice::Bash => unix_shell::bash_startup(context),
+        #[cfg(windows)]
+        ShellChoice::Bash => Ok(DriverStartup {
+            args: vec![super::shims::BASH_SESSION.to_owned()],
+            env: Vec::new(),
+        }),
         ShellChoice::NuShell => nushell::startup(context),
         ShellChoice::Zsh => unix_shell::zsh_startup(context),
         ShellChoice::Cmd => command_prompt::startup(context),
@@ -38,6 +44,7 @@ pub(crate) fn startup(choice: ShellChoice, context: StartupContext<'_>) -> Resul
 pub(crate) fn dispatch_wakeup(choice: ShellChoice, directory: &Path) -> Result<Option<String>> {
     let (mut line, terminator) = match choice {
         ShellChoice::PowerShell | ShellChoice::Bun | ShellChoice::Python => return Ok(None),
+        ShellChoice::Bash if cfg!(windows) => return Ok(None),
         ShellChoice::Bash | ShellChoice::Zsh => (
             r#"builtin eval -- "$(functerm_dispatch_source "$?")""#.to_owned(),
             '\n',
@@ -57,8 +64,11 @@ pub(crate) fn dispatch_wakeup(choice: ShellChoice, directory: &Path) -> Result<O
 pub(crate) fn keyboard_bytes(choice: ShellChoice, bytes: &[u8]) -> Cow<'_, [u8]> {
     match choice {
         ShellChoice::PowerShell => powershell::keyboard_bytes(bytes),
-        ShellChoice::Bash
-        | ShellChoice::NuShell
+        #[cfg(windows)]
+        ShellChoice::Bash => console_keys(bytes),
+        #[cfg(unix)]
+        ShellChoice::Bash => Cow::Borrowed(bytes),
+        ShellChoice::NuShell
         | ShellChoice::Zsh
         | ShellChoice::Cmd
         | ShellChoice::Bun
@@ -102,4 +112,25 @@ pub(super) fn os_strings_lower(arguments: &[OsString]) -> Option<Vec<String>> {
         .iter()
         .map(|argument| argument.to_str().map(str::to_ascii_lowercase))
         .collect()
+}
+#[cfg(windows)]
+fn console_keys(bytes: &[u8]) -> Cow<'_, [u8]> {
+    use core::fmt::Write as _;
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return Cow::Borrowed(bytes);
+    };
+    if !text.chars().any(|ch| ch.len_utf16() == 2) {
+        return Cow::Borrowed(bytes);
+    }
+    let mut encoded = String::with_capacity(bytes.len());
+    for ch in text.chars() {
+        if ch.len_utf16() == 1 {
+            encoded.push(ch);
+        } else {
+            for unit in ch.encode_utf16(&mut [0; 2]) {
+                write!(encoded, "\x1b[0;0;{unit};1;0;1_").unwrap();
+            }
+        }
+    }
+    Cow::Owned(encoded.into_bytes())
 }

@@ -90,7 +90,7 @@ impl ManagedCommand {
             .outcome
             .get_or_init(|| Ok(SettledCommand { reason, view }));
         drop(state);
-        self.settled.notify(usize::MAX);
+        self.record.settled.notify(usize::MAX);
         if let Ok(result) = settled.as_ref() {
             tab.archive_command(self.id(), reason, &result.view);
         }
@@ -98,7 +98,7 @@ impl ManagedCommand {
     }
     pub(super) fn mark_unavailable(&self, error: &anyhow::Error) {
         if self.outcome.set(Err(format!("{error:#}"))).is_ok() {
-            self.settled.notify(usize::MAX);
+            self.record.settled.notify(usize::MAX);
         }
     }
 }
