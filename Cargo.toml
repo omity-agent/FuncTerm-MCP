@@ -239,6 +239,3 @@ reqwest = { git = "https://github.com/seanmonstar/reqwest", default-features = f
 ] }
 sse-parse = { git = "https://github.com/hey-jj/sse-parse" }
 tokio = { version = "*", features = ["io-util"] }
-
-[patch.crates-io]
-ruline = { git = "https://github.com/unixwin/ruline" }

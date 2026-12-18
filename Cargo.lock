@@ -2319,7 +2319,7 @@ dependencies = [
  "png 0.17.16",
  "readline-abi",
  "rubash",
- "ruline 0.1.0 (git+https://github.com/unixwin/ruline)",
+ "ruline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde",
  "serde_json",
  "sha2",
@@ -3525,8 +3525,10 @@ dependencies = [
 [[package]]
 name = "ruline"
 version = "0.1.0"
-source = "git+https://github.com/unixwin/ruline?rev=ff34aee5504e490842b813bab2f2c32570d76610#ff34aee5504e490842b813bab2f2c32570d76610"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55bec3257343c7874d9ea92825f22a8f25ad414a1f42cd5b00a881d3cd718b5b"
 dependencies = [
+ "arboard",
  "crossterm 0.29.0",
  "crossterm_winapi",
  "fd-lock",
@@ -3542,9 +3544,8 @@ dependencies = [
 [[package]]
 name = "ruline"
 version = "0.1.0"
-source = "git+https://github.com/unixwin/ruline#405a715986017b80ef5d829cdd7aca4947540080"
+source = "git+https://github.com/unixwin/ruline?rev=ff34aee5504e490842b813bab2f2c32570d76610#ff34aee5504e490842b813bab2f2c32570d76610"
 dependencies = [
- "arboard",
  "crossterm 0.29.0",
  "crossterm_winapi",
  "fd-lock",
