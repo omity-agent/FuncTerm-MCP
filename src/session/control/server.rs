@@ -1,5 +1,6 @@
 use super::Hub;
 use crate::foundation::config::IpcSettings;
+use crate::runtime::bridge::{DaemonReply, Request};
 use crate::shell::{frame::ShellRoute, shims};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
@@ -50,9 +51,7 @@ impl Control {
         ));
         variables.push((shims::CONTROL_ENV.into(), path.into()));
         variables.push((shims::KEY_ENV.into(), key.clone().into()));
-        let marker = nanoid::nanoid!().to_string();
-        variables.push((shims::MARKER_ENV.into(), marker.clone().into()));
-        let hub = Arc::new(Hub::new(route, marker, host));
+        let hub = Arc::new(Hub::new(route, host));
         let shared = Arc::clone(&hub);
         let limit = settings.max_frame_bytes;
         let worker = tokio::spawn(async move {
@@ -97,35 +96,16 @@ async fn serve(stream: LocalSocketStream, hub: Arc<Hub>, key: &str, limit: usize
     let frame = id.parse()?;
     while let Some(line) = lines.next().await {
         let request = sonic_rs::from_str(&line?)?;
-        if let crate::runtime::bridge::Request::Daemon {
-            service_name,
-            force,
-            restart,
-        } = request
-        {
-            use crate::runtime::bridge::DaemonReply;
-            let response = if service_name != hub.host.service_name {
-                DaemonReply::OtherService
-            } else if !force {
-                DaemonReply::ForceRequired
-            } else if let Ok(permit) = hub.host.requests.try_reserve() {
-                let settled = {
-                    let state = hub.state.lock();
-                    ensure!(state.route.frame.id() == frame, "inactive shell frame");
-                    state
-                        .active
-                        .as_ref()
-                        .map(|active| active.record.settled.listen())
-                };
-                lines
-                    .send(sonic_rs::to_string(&DaemonReply::Accepted)?)
-                    .await?;
-                permit.send(super::HostedShutdown { settled, restart });
-                continue;
-            } else {
-                DaemonReply::Busy
-            };
-            lines.send(sonic_rs::to_string(&response)?).await?;
+        if let Request::Daemon(control) = request {
+            match hub.prepare_shutdown(frame, &control) {
+                Ok(commit) => {
+                    lines
+                        .send(sonic_rs::to_string(&DaemonReply::Accepted)?)
+                        .await?;
+                    commit();
+                }
+                Err(reply) => lines.send(sonic_rs::to_string(&reply)?).await?,
+            }
             continue;
         }
         let reply = tokio::select! {

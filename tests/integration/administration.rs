@@ -109,9 +109,10 @@ fn assert_stopped(service: &str) {
         .unwrap_or_else(|error| panic!("daemon instance lock is still held: {error}"));
 }
 #[test]
-fn stop_cancels_shell_waiting_for_profile() {
+fn pending_profile_allows_other_tabs_to_run_and_is_cancelled_on_stop() {
     let guard = locked_with_env(&[("FUNCTERM_SHELL_LOAD_PROFILE", "true")]);
     let root = temp_root();
+    let existing = create_tab(&root, SHELL);
     let startup = root.join("waiting-profile.py");
     let started = root.join("profile-started");
     fs_err::write(
@@ -144,6 +145,9 @@ fn stop_cancels_shell_waiting_for_profile() {
         );
         thread::sleep(Duration::from_millis(20));
     }
+    parse_command_result(&run(&existing, "echo STILL_RESPONSIVE", 5.0))
+        .assert_output(0, "STILL_RESPONSIVE");
+    assert!(!pending.is_finished());
     let stopping = std::time::Instant::now();
     assert_lifecycle("stop", "stopped");
     assert!(stopping.elapsed() < Duration::from_secs(20));

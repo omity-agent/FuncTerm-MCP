@@ -2,11 +2,10 @@ pub(crate) mod bridge;
 pub(crate) mod daemon;
 pub(crate) mod ipc;
 pub(crate) mod protocol;
-pub(crate) use ipc::{client, daemon_lock, service_control, transport};
-
 use anyhow::Result;
 use core::time::Duration;
 use event_listener::Event;
+pub(crate) use ipc::{client, daemon_lock, service_control, transport};
 pub(crate) async fn wait_until(
     changed: &Event,
     limit: Duration,

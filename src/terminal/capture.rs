@@ -2,11 +2,17 @@ use super::{rendering::CommandScreen, transcript::RenderedOutput};
 use crate::runtime::protocol::RichText;
 use crate::runtime::wait_until;
 use alloc::sync::Arc;
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use core::time::Duration;
 use event_listener::Event;
 use parking_lot::Mutex;
 use std::time::Instant;
+#[derive(Clone, Copy)]
+pub(crate) enum InputWindow {
+    Active,
+    Finished,
+    Closed,
+}
 pub(crate) struct CommandCapture {
     pub(crate) sources: super::Sources,
     state: Mutex<CaptureState>,
@@ -16,8 +22,13 @@ struct CaptureState {
     phase: CapturePhase,
     title: String,
     output: Option<RenderedOutput>,
-    prompt_cwd: Option<String>,
-    prompt_revision: u64,
+    interruption: Interruption,
+}
+#[derive(Clone)]
+enum Interruption {
+    None,
+    Requested,
+    Prompt(String),
 }
 #[derive(Clone)]
 enum CapturePhase {
@@ -39,8 +50,7 @@ impl CommandCapture {
                 phase: CapturePhase::Pending,
                 title: initial,
                 output: (!separate_output).then(|| RenderedOutput::new(screen)),
-                prompt_cwd: None,
-                prompt_revision: 0,
+                interruption: Interruption::None,
             }),
             changed: Event::new(),
         }
@@ -48,19 +58,19 @@ impl CommandCapture {
     pub(crate) fn title(&self) -> String {
         self.state.lock().title.clone()
     }
-    pub(crate) fn active(&self) -> bool {
-        matches!(self.state.lock().phase, CapturePhase::Active(_))
+    pub(super) fn input_window(&self) -> Result<InputWindow> {
+        let state = self.state.lock();
+        match state.phase.clone() {
+            CapturePhase::Active(_) if !matches!(state.interruption, Interruption::Prompt(_)) => {
+                Ok(InputWindow::Active)
+            }
+            CapturePhase::Finished(_) => Ok(InputWindow::Finished),
+            CapturePhase::Pending | CapturePhase::Active(_) => Ok(InputWindow::Closed),
+            CapturePhase::Failed(message) => bail!("{message}"),
+        }
     }
     pub(crate) fn elapsed(&self) -> Option<Duration> {
         self.state.lock().phase.elapsed()
-    }
-    pub(crate) fn finished(&self) -> Result<bool> {
-        let phase = self.state.lock().phase.clone();
-        match phase {
-            CapturePhase::Finished(_) => Ok(true),
-            CapturePhase::Pending | CapturePhase::Active(_) => Ok(false),
-            CapturePhase::Failed(message) => bail!("{message}"),
-        }
     }
     pub(crate) fn output(&self) -> Result<Option<RichText>> {
         self.state
@@ -70,9 +80,24 @@ impl CommandCapture {
             .map(RenderedOutput::contents)
             .transpose()
     }
-    pub(crate) async fn wait_finished(&self) -> Result<()> {
-        wait_until(&self.changed, Duration::MAX, || self.finished()).await?;
-        Ok(())
+    pub(crate) async fn wait_for_boundary(&self) -> Result<Option<String>> {
+        let mut prompt = None;
+        wait_until(&self.changed, Duration::MAX, || {
+            let state = self.state.lock();
+            let boundary = (state.phase.clone(), state.interruption.clone());
+            drop(state);
+            match boundary {
+                (CapturePhase::Failed(message), _) => bail!("{message}"),
+                (CapturePhase::Finished(_), _) => Ok(true),
+                (CapturePhase::Active(_), Interruption::Prompt(cwd)) => {
+                    prompt = Some(cwd);
+                    Ok(true)
+                }
+                (CapturePhase::Pending | CapturePhase::Active(_), _) => Ok(false),
+            }
+        })
+        .await?;
+        Ok(prompt)
     }
     pub(crate) async fn wait_started(&self, limit: Duration) -> Result<bool> {
         wait_until(&self.changed, limit, || {
@@ -122,33 +147,26 @@ impl CommandCapture {
         title.clone_into(&mut state.title);
         true
     }
-    pub(super) fn observe_prompt(&self, cwd: &str) -> Result<()> {
+    pub(super) fn request_interrupt(&self) -> bool {
         let mut state = self.state.lock();
         if !matches!(state.phase, CapturePhase::Active(_)) {
-            return Ok(());
+            return false;
         }
-        state.prompt_revision = state
-            .prompt_revision
-            .checked_add(1)
-            .context("terminal prompt revision overflowed")?;
-        state.prompt_cwd = Some(cwd.to_owned());
-        drop(state);
-        self.changed.notify(usize::MAX);
-        Ok(())
+        state.interruption = Interruption::Requested;
+        true
     }
-    pub(crate) async fn wait_prompt(&self, after: u64) -> Result<Option<(u64, String)>> {
-        wait_until(&self.changed, Duration::MAX, || {
-            let state = self.state.lock();
-            Ok(state.prompt_revision > after
-                || !matches!(state.phase, CapturePhase::Pending | CapturePhase::Active(_)))
-        })
-        .await?;
-        let state = self.state.lock();
-        Ok(state
-            .prompt_cwd
-            .as_ref()
-            .filter(|_| state.prompt_revision > after)
-            .map(|cwd| (state.prompt_revision, cwd.clone())))
+    pub(crate) fn interrupted(&self) -> bool {
+        !matches!(self.state.lock().interruption, Interruption::None)
+    }
+    pub(super) fn observe_prompt(&self, cwd: &str) {
+        let mut state = self.state.lock();
+        if matches!(state.phase, CapturePhase::Active(_))
+            && matches!(state.interruption, Interruption::Requested)
+        {
+            state.interruption = Interruption::Prompt(cwd.to_owned());
+            drop(state);
+            self.changed.notify(usize::MAX);
+        }
     }
     pub(super) fn fail(&self, message: &str) {
         let mut state = self.state.lock();

@@ -8,11 +8,10 @@ pub(crate) struct ShellFrame {
     pub(crate) choice: ShellChoice,
     id: u32,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct ShellRoute {
     pub(crate) frame: ShellFrame,
     pub(crate) cwd: PathBuf,
-    pub(crate) continuation: Option<String>,
 }
 impl ShellFrame {
     pub(crate) const fn root(choice: ShellChoice) -> Self {
@@ -98,11 +97,7 @@ impl ShellFrame {
             env,
         })
     }
-    pub(crate) const fn route(self, cwd: PathBuf, continuation: Option<String>) -> ShellRoute {
-        ShellRoute {
-            frame: self,
-            cwd,
-            continuation,
-        }
+    pub(crate) const fn route(self, cwd: PathBuf) -> ShellRoute {
+        ShellRoute { frame: self, cwd }
     }
 }

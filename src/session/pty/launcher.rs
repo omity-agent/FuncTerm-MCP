@@ -1,4 +1,9 @@
-use super::{ShellSession, process, process_watch::start_reader, spawn_builder, startup};
+use super::{
+    ShellSession, process,
+    process_watch::{monitor_child, start_reader},
+    spawn_builder,
+    startup::PendingShell,
+};
 use crate::foundation::config::Settings;
 use crate::foundation::privileges::ShellIdentity;
 use crate::foundation::workspace;
@@ -49,12 +54,7 @@ impl ShellLauncher {
     pub(in crate::session) fn cleanup(&self) -> Result<()> {
         workspace::clear_service_runtime(&self.runtime_root, &self.settings.daemon.service_name)
     }
-    pub(in crate::session) fn launch(
-        &self,
-        permit: tokio::sync::OwnedSemaphorePermit,
-        tab_id: &str,
-        spec: TabSpec,
-    ) -> Result<Arc<ShellSession>> {
+    pub(in crate::session) fn launch(&self, tab_id: &str, spec: TabSpec) -> Result<PendingShell> {
         let TabSpec {
             starting_directory,
             starting_shell,
@@ -87,7 +87,7 @@ impl ShellLauncher {
         };
         ready.get_or_try_init(|| shims::ensure_directory(&shim_dir))?;
         let frame = ShellFrame::root(starting_shell);
-        let route = frame.route(starting_directory.clone(), None);
+        let route = frame.route(starting_directory.clone());
         let command_root = workspace::tab_commands_directory(tab_root);
         fs_err::create_dir_all(&command_root)?;
         let prepared = launch.elapsed();
@@ -108,6 +108,8 @@ impl ShellLauncher {
         let mut variables = managed_environment.variables;
         terminal::configure_environment(&mut variables);
         variables.push((shims::TAB_ID_ENV.into(), tab_id.into()));
+        let prompt_marker = nanoid::nanoid!().to_string();
+        variables.push((shims::MARKER_ENV.into(), prompt_marker.clone().into()));
         let control = Control::bind(
             route,
             &mut variables,
@@ -136,13 +138,14 @@ impl ShellLauncher {
         let screen = Terminal::new(
             size,
             &self.settings.terminal.initial_title,
-            control.hub.marker.clone(),
+            prompt_marker,
             identity,
             Arc::clone(&writer),
         )?;
-        let reader_events = Arc::clone(&control.hub.changed);
+        let exited = tokio_util::sync::CancellationToken::new();
+        let reader_exit = exited.clone();
         let reader_worker = start_reader(Arc::clone(&screen), spawned.reader, move || {
-            reader_events.notify(usize::MAX);
+            reader_exit.cancel();
         })
         .context("failed to start pty reader")?;
         let mut session = ShellSession::builder()
@@ -157,24 +160,23 @@ impl ShellLauncher {
             .reader(reader_worker)
             .directory(Some(directory))
             .build();
-        let _startup_master = spawned.master;
-        drop(permit);
-        startup::wait(&mut session, startup_timeout, &self.stopping)
-            .with_context(|| {
-                format!(
-                    "failed to initialize {} at {executable}",
-                    starting_shell.canonical_name(),
-                )
-            })
-            .inspect_err(|_error| tracing::debug!(shim_dir = %shim_dir.display(), "shell initialization failed"))?;
-        tracing::debug!(
-            "FTLAUNCH {} {} {} {} {}",
-            starting_shell.canonical_name(),
-            prepared.as_micros(),
-            resolved.checked_sub(prepared).unwrap().as_micros(),
-            created.checked_sub(resolved).unwrap().as_micros(),
-            launch.elapsed().checked_sub(created).unwrap().as_micros()
-        );
-        Ok(Arc::new(session))
+        monitor_child(
+            session.child.get_mut().as_ref(),
+            exited.clone(),
+            Arc::clone(&session.screen),
+        )?;
+        Ok(PendingShell {
+            master: spawned.master,
+            session,
+            exited,
+            stopping: self.stopping.clone(),
+            executable,
+            shell: starting_shell.canonical_name(),
+            shim_dir,
+            launch,
+            prepared,
+            resolved,
+            created,
+        })
     }
 }

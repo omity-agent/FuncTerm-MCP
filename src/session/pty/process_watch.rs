@@ -1,11 +1,11 @@
 use crate::terminal::Terminal;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail};
-use event_listener::Event;
 use portable_pty::Child;
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, OwnedHandle};
 use std::thread;
+use tokio_util::sync::CancellationToken;
 #[cfg(windows)]
 use windows::Win32::{
     Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0},
@@ -13,7 +13,7 @@ use windows::Win32::{
 };
 pub(super) fn monitor_child(
     child: &(dyn Child + Send + Sync),
-    events: Arc<Event>,
+    exited: CancellationToken,
     screen: Arc<Terminal>,
 ) -> Result<()> {
     let process = observe_process(child)?;
@@ -27,7 +27,7 @@ pub(super) fn monitor_child(
                     screen.process_failed(format!("shell process monitor failed: {error:#}"));
                 }
             }
-            events.notify(usize::MAX);
+            exited.cancel();
         });
     spawn_result.context("failed to start shell process monitor")?;
     Ok(())

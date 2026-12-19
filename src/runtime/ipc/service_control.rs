@@ -37,16 +37,20 @@ fn control_host(settings: &Settings, operation: Operation) -> Result<Option<&'st
             }),
         ),
     };
-    let response = bridge::query(&bridge::Request::Daemon {
+    let response = bridge::query(&bridge::Request::Daemon(bridge::DaemonRequest {
+        command: bridge::active_command_id()?,
         service_name: settings.daemon.service_name.clone(),
         force,
         restart,
-    })
+    }))
     .context("cannot contact the daemon hosting this Tab")?;
     match response {
         DaemonReply::OtherService => Ok(None),
         DaemonReply::ForceRequired => {
             bail!("Cannot stop or restart the daemon hosting this Tab without --force")
+        }
+        DaemonReply::InactiveCommand => {
+            bail!("Only the active command can stop or restart the daemon hosting this Tab")
         }
         DaemonReply::Busy => bail!("Daemon shutdown is already in progress"),
         DaemonReply::Accepted => Ok(Some(if restart.is_some() {

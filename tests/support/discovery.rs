@@ -15,7 +15,6 @@ pub(crate) fn is_functerm_shim_directory(directory: &Path) -> bool {
     let bash = directory.join(format!("bash{suffix}"));
     same_file::is_same_file(entrypoint, bash).unwrap_or(false)
 }
-
 use std::ffi::OsString;
 use std::process::Command;
 use std::sync::LazyLock;

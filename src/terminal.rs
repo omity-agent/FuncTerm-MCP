@@ -6,11 +6,11 @@ mod registry;
 mod rendering;
 pub(super) use rendering::{Sources, StreamDecoder};
 mod transcript;
-pub(super) use self::capture::CommandCapture;
+pub(super) use self::capture::{CommandCapture, InputWindow};
 pub(super) use self::emulation::configure_environment;
 use self::emulation::{PtyResponder, WindowTitleChanges};
 use self::markers::ProtocolEvent;
-pub(super) use self::markers::ShellPrompt;
+pub(super) use self::markers::{CommandFences, ShellPrompt};
 use self::registry::{CaptureEnd, CaptureRegistry};
 use self::rendering::CommandScreen;
 use crate::runtime::protocol::RichText;
@@ -35,7 +35,7 @@ struct TerminalState {
     screen: Arc<Mutex<CommandScreen>>,
     responder: PtyResponder,
     window_titles: WindowTitleChanges,
-    marker: String,
+    prompt_marker: String,
     parser: Parser,
     actions: Vec<Action>,
     captures: CaptureRegistry,
@@ -52,7 +52,7 @@ impl Terminal {
     pub(super) fn new(
         size: PtySize,
         model_title: &str,
-        marker: String,
+        prompt_marker: String,
         identity: crate::foundation::privileges::ShellIdentity,
         writer: Arc<Mutex<Box<dyn Write + Send>>>,
     ) -> Result<Arc<Self>> {
@@ -74,7 +74,7 @@ impl Terminal {
                 screen: Arc::new(Mutex::new(screen)),
                 responder,
                 window_titles,
-                marker,
+                prompt_marker,
                 parser: Parser::new(),
                 actions: Vec::new(),
                 captures: CaptureRegistry::new(model_title.to_owned()),
@@ -96,9 +96,6 @@ impl Terminal {
     }
     pub(super) fn title(&self) -> String {
         self.state.lock().captures.title().to_owned()
-    }
-    pub(super) fn defer_window_titles(&self, id: &str) {
-        self.state.lock().captures.defer_window_titles(id);
     }
     pub(super) fn process(&self, chunk: &[u8]) -> Result<()> {
         let mut state = self.state.lock();
@@ -135,13 +132,15 @@ impl TerminalState {
         let mut pending = Vec::new();
         let mut applied = false;
         for action in actions {
-            if let Some(event) = markers::parse(&action, &self.marker)? {
+            if let Some(event) =
+                markers::parse(&action, &self.prompt_marker, self.captures.fences())?
+            {
                 applied |= self.apply(core::mem::take(&mut pending))?;
                 match event {
                     ProtocolEvent::Start(id) => self.captures.start(&id)?,
                     ProtocolEvent::End(id) => self.captures.finish(&id, CaptureEnd::Marker)?,
                     ProtocolEvent::Prompt(prompt) => {
-                        self.captures.observe_prompt(&prompt)?;
+                        self.captures.observe_prompt(&prompt);
                         self.prompt = Some(Arc::new(prompt));
                     }
                 }

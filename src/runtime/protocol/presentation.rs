@@ -49,7 +49,6 @@ impl CommandView {
         }
     }
 }
-
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum OutputPresentation<'view> {

@@ -67,7 +67,7 @@ impl HttpServer {
                 .with_graceful_shutdown(shutdown.cancelled_owned())
                 .await;
         });
-        tracing::info!(%address, %path, "MCP HTTP listener ready without authentication");
+        tracing::info!(%address, %path, "MCP HTTP listener ready");
         Ok(Self {
             address,
             cancellation,

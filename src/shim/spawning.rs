@@ -45,7 +45,6 @@ fn process_command(executable: &str, arguments: &[String]) -> Result<Command> {
     command.args(arguments);
     Ok(command)
 }
-
 #[cfg(windows)]
 pub(crate) fn process_exit(code: i32) -> ExitCode {
     use std::os::windows::process::ExitCodeExt as _;

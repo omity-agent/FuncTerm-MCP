@@ -8,8 +8,8 @@ use anyhow::Result;
 use core::time::Duration;
 impl Tab {
     pub(super) async fn view(self: &Arc<Self>, wait_timeout: Duration) -> Result<ViewResult> {
-        let Some((terminal, busy)) =
-            self.observe_session(|session| (session.terminal(), session.busy_command()))
+        let Some((terminal, busy)) = self
+            .observe_session(|session| (session.terminal(), session.control.hub.busy_command()))
         else {
             return self.snapshot_view();
         };
@@ -68,7 +68,6 @@ impl CommandSnapshot {
         }
     }
 }
-
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct TabSnapshot {
     pub(super) shell: ShellView,
@@ -76,12 +75,12 @@ pub(super) struct TabSnapshot {
 }
 impl ShellSession {
     fn shell_view(&self) -> Result<ShellView> {
-        let route = self.control.hub.route();
+        let (route, idle) = self.control.hub.status();
         Ok(ShellView {
             cwd: crate::foundation::filesystem::path_text(&route.cwd, "cwd")?,
             title: self.screen.title(),
             shell_type: route.frame.choice,
-            idle: route.continuation.is_none() && self.busy_command().is_none(),
+            idle,
             alive: true,
         })
     }

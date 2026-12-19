@@ -41,14 +41,14 @@ fn close_and_reader_failure_preserve_history_and_other_tabs() {
     let failing = create_tab(&temp_root(), "bun");
     let ordinary = run(
         &failing,
-        "console.log('before\\x1b]9999;unrelated;end;missing\\x1b\\\\after')",
+        r"console.log(`before\x1b]9999;unrelated;end;missing\x1b\\\x1b]9999;${process.env.FUNCTERM_MARKER};end;${process.env.FUNCTERM_COMMAND_ID}\x1b\\after`)",
         5.0,
     );
     let result = wait_for_completion(&ordinary);
     result.assert_output(0, "beforeafter");
     let submitted = run(
         &failing,
-        "console.log(`BEFORE_READER_FAILURE\\x1b]9999;${process.env.FUNCTERM_MARKER};start;missing\\x1b\\\\`); await Bun.sleep(30000)",
+        "console.log(`BEFORE_READER_FAILURE\\x1b]9999;${process.env.FUNCTERM_MARKER};prompt;invalid\\x1b\\\\`); await Bun.sleep(30000)",
         0.0,
     );
     let failed = wait_for_completion(&submitted);

@@ -1,5 +1,5 @@
 use super::{exit_code, routing, spawning};
-use crate::runtime::bridge::{Request, exchange};
+use crate::runtime::bridge::{Request, active_command_id, exchange};
 use crate::runtime::protocol::{EnvironmentSnapshot, environment_name_equals};
 use crate::shell::frame::ShellFrame;
 use crate::shell::{ShellChoice, shims};
@@ -51,13 +51,4 @@ fn create_workspace(frame: ShellFrame, tab_root: &Path) -> Result<tempfile::Temp
         .rand_bytes(0)
         .tempdir_in(parent)
         .context("failed to create nested shell workspace")
-}
-fn active_command_id() -> Result<Option<String>> {
-    let Some(value) = std::env::var_os(shims::COMMAND_ID_ENV) else {
-        return Ok(None);
-    };
-    let command_id = value
-        .into_string()
-        .map_err(|_value| anyhow::anyhow!("command id is not UTF-8"))?;
-    Ok(Some(command_id))
 }

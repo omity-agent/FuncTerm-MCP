@@ -3,7 +3,9 @@ mod control;
 mod pty;
 mod tab;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{OutputTokenizer, RequestRejected, TabSpec, ViewResult};
+use crate::runtime::protocol::{
+    OutputTokenizer, RequestRejected, TabSpec, ViewResult, time_consumption,
+};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 pub(crate) use control::{Host, HostedShutdown};
@@ -82,38 +84,25 @@ impl Manager {
             .await
             .context("daemon is shutting down")?;
         let manager = Arc::clone(self);
-        self.blocking
-            .run(move |permit| {
+        self.startups
+            .spawn(time_consumption::inherit(async move {
                 let _slot = slot;
-                let _launch = manager.startups.token();
-                ensure!(!manager.startups.is_closed(), "daemon is shutting down");
-                manager.launch_tab(permit, spec)
-            })
+                manager.launch_tab(spec).await
+            }))
             .await
+            .context("Tab startup task failed")?
     }
-    fn launch_tab(
-        &self,
-        permit: tokio::sync::OwnedSemaphorePermit,
-        spec: TabSpec,
-    ) -> Result<String> {
-        let starting_directory = &spec.starting_directory;
-        match starting_directory.metadata() {
-            Ok(metadata) if metadata.is_dir() => {}
-            Ok(_) => return Err(invalid_directory(starting_directory).into()),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::NotFound
-                        | std::io::ErrorKind::NotADirectory
-                        | std::io::ErrorKind::InvalidInput
-                ) =>
-            {
-                return Err(invalid_directory(starting_directory).into());
-            }
-            Err(error) => return Err(error).context("failed to inspect starting_directory"),
-        }
-        let tab_id = self.tabs.next_tab_id();
-        let session = self.launcher.launch(permit, &tab_id, spec)?;
+    async fn launch_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
+        let manager = Arc::clone(self);
+        let (tab_id, pending) = time_consumption::blocking(move || {
+            ensure!(!manager.startups.is_closed(), "daemon is shutting down");
+            validate_directory(&spec.starting_directory)?;
+            let id = manager.tabs.next_tab_id();
+            let startup = manager.launcher.launch(&id, spec)?;
+            Ok((id, startup))
+        })
+        .await?;
+        let session = pending.ready().await?;
         let terminal = session.terminal();
         let tab = Arc::new(tab::Tab::new(
             tab_id.clone(),
@@ -127,6 +116,24 @@ impl Manager {
         tab.supervise_lifetime(terminal);
         Ok(tab_id)
     }
+}
+fn validate_directory(starting_directory: &Path) -> Result<()> {
+    match starting_directory.metadata() {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => return Err(invalid_directory(starting_directory).into()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound
+                    | std::io::ErrorKind::NotADirectory
+                    | std::io::ErrorKind::InvalidInput
+            ) =>
+        {
+            return Err(invalid_directory(starting_directory).into());
+        }
+        Err(error) => return Err(error).context("failed to inspect starting_directory"),
+    }
+    Ok(())
 }
 fn invalid_directory(path: &Path) -> RequestRejected {
     RequestRejected::new(format!(
@@ -153,6 +160,6 @@ impl BlockingExecutor {
             .acquire_owned()
             .await
             .context("blocking executor is closed")?;
-        crate::runtime::protocol::time_consumption::blocking(move || operation(permit)).await
+        time_consumption::blocking(move || operation(permit)).await
     }
 }

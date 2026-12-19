@@ -15,11 +15,9 @@ pub(crate) const STDOUT_FILE: &str = "stdout.txt";
 pub(crate) const TERMINAL_MARKER_CODE: &[u8] = b"9999";
 pub(crate) const TERMINAL_MARKER_END: &[u8] = b"end";
 pub(crate) const TERMINAL_MARKER_START: &[u8] = b"start";
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct CommandReport {
-    pub(crate) command_id: String,
     pub(crate) elapsed: Option<core::time::Duration>,
-    pub(crate) cwd: String,
     pub(crate) outcome: CommandOutcome,
 }
 #[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]

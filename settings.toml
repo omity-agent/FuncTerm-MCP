@@ -6,7 +6,7 @@ service_name = "functerm/daemon"
 # 可通过 FUNCTERM_UNIX_NORMAL_USER 指定
 unix_normal_user = ""
 
-# Daemon 中可同时执行的阻塞操作数
+# Daemon 分别限制并发启动的 Tab 数和已有会话的并发阻塞操作数，两者各自使用此上限
 blocking_concurrency = 32
 
 # daemon stop/restart 等待所有终端会话清理完成的最长秒数。
@@ -154,7 +154,7 @@ command = "Single-line or multi-line commands"
 separate_output = "是否分别捕获 stdout 和 stderr。关闭时能够保留终端句柄，开启后 view 工具的 start_token 参数不可用。"
 
 [mcp.tools.run.single_parameter]
-script = "每个命令块以一行元数据标头开始，其后直到下一个标头为止的行都是命令正文（支持多行）。元数据标头形如 `*** tab_id: <id>; wait_timeout: <seconds>;`"
+script = "每个命令块以一行元数据标头开始，其后直到下一个标头为止的行都是命令正文（支持多行）。元数据标头形如 `*** tab_id: <id>; wait_timeout: <seconds>。\nDo not wrap the input in JSON.`"
 
 [mcp.tools.view]
 description = "查看状态。该工具会在等待时长结束或命令结束时输出。"

@@ -54,6 +54,17 @@ struct Counters {
     workers: AtomicU64,
 }
 impl Collector {
+    async fn poll_future<F>(&self, future: F) -> Result<F::Output>
+    where
+        F: Future,
+    {
+        let mut pinned = pin!(future);
+        poll_fn(|cx| {
+            let polled = measure(self.clone(), false, || pinned.as_mut().poll(cx))?;
+            polled.map(Ok::<_, anyhow::Error>)
+        })
+        .await
+    }
     fn record(&self, elapsed: Duration, worker: bool) -> Result<()> {
         let nanos = u64::try_from(elapsed.as_nanos()).context("processing duration overflow")?;
         add(
@@ -151,11 +162,17 @@ where
         return Ok((future.await, None));
     }
     let collector = Collector::default();
-    let mut pinned = pin!(future);
-    let output = poll_fn(|cx| {
-        let polled = measure(collector.clone(), false, || pinned.as_mut().poll(cx))?;
-        polled.map(Ok::<_, anyhow::Error>)
-    })
-    .await?;
+    let output = collector.poll_future(future).await?;
     Ok((output, Some(collector.snapshot())))
+}
+pub(crate) fn inherit<T>(
+    future: impl Future<Output = Result<T>>,
+) -> impl Future<Output = Result<T>> {
+    let collector = current();
+    async move {
+        match collector {
+            Some(active) => active.poll_future(future).await?,
+            None => future.await,
+        }
+    }
 }

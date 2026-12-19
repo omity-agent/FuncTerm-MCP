@@ -32,6 +32,7 @@ impl Tab {
             let outcome = match observation {
                 Ok(Some(boundary)) => tab.settle_observed(Arc::clone(&command), boundary).await,
                 Ok(None) => return,
+                Err(_) if command.is_settled() => return,
                 Err(error) => Err(error),
             };
             let observed = match outcome {
@@ -101,11 +102,7 @@ impl Tab {
                     session
                         .screen
                         .complete_at_prompt(command.id(), &command.capture)?;
-                    session.control.hub.interrupt(command.id());
-                    match command.record.report.get().cloned() {
-                        Some(published) => published,
-                        None => command.interruption_report(cwd)?,
-                    }
+                    session.control.hub.interrupt(&command, cwd)?
                 }
             };
             let outcome = completion.outcome;
@@ -142,21 +139,11 @@ async fn observe_boundary(
     hub: &Hub,
 ) -> Result<Boundary> {
     command.wait_for_start().await?;
-    tokio::select! {
-        biased;
-        captured = command.capture.wait_finished() => captured?,
-        prompted = command.interrupted_prompt() => {
-            if let Some(cwd) = prompted? {
-                return Ok(Boundary::Interrupted(cwd));
-            }
-            command.capture.wait_finished().await?;
-        }
+    if let Some(cwd) = command.capture.wait_for_boundary().await? {
+        return Ok(Boundary::Interrupted(cwd));
     }
-    let report = command
-        .record
-        .report
-        .get()
-        .cloned()
+    let report = hub
+        .report(command)
         .context("completed command did not report its result")?;
     let parent_prompt = if !command.frame.is_root() && report.outcome.exits_shell() {
         wait_for_resumption(command, terminal, hub).await?

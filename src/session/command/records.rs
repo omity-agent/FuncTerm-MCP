@@ -8,16 +8,13 @@ pub(in crate::session) struct CommandRecord {
     pub(in crate::session) directory: PathBuf,
     pub(in crate::session) stdout: PathBuf,
     pub(in crate::session) stderr: PathBuf,
-    marker: String,
+    pub(in crate::session) fences: crate::terminal::CommandFences,
     pub(in crate::session) id: String,
-    pub(in crate::session) report: std::sync::OnceLock<CommandReport>,
-    pub(in crate::session) settled: event_listener::Event,
     pub(in crate::session) released: tokio_util::sync::CancellationToken,
 }
 pub(in crate::session) fn create_record(
     command_root: &Path,
     command_id: String,
-    marker: &str,
 ) -> Result<CommandRecord> {
     let command_dir = command_root.join(&command_id);
     match fs::create_dir(&command_dir) {
@@ -31,10 +28,8 @@ pub(in crate::session) fn create_record(
     Ok(CommandRecord {
         stdout: command_dir.join(STDOUT_FILE),
         stderr: command_dir.join(STDERR_FILE),
-        marker: marker.to_owned(),
+        fences: crate::terminal::CommandFences::new(),
         id: command_id,
-        report: std::sync::OnceLock::new(),
-        settled: event_listener::Event::new(),
         released: tokio_util::sync::CancellationToken::new(),
         directory: command_dir,
     })
@@ -100,10 +95,5 @@ pub(super) fn command_note(output: &CommandOutput, extra: &str) -> String {
         empty.to_owned()
     } else {
         format!("{extra}\n{empty}")
-    }
-}
-impl CommandRecord {
-    pub(in crate::session) fn fence(&self, phase: &str) -> String {
-        format!("\x1b]9999;{};{phase};{}\x1b\\", self.marker, self.id)
     }
 }

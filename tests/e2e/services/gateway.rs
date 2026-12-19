@@ -86,11 +86,17 @@ fn hosted_daemon_control_returns_the_command_result_before_shutdown() {
         let mut stdio = McpSession::on(&daemon, &["--no-profile"]);
         let tab = create_tab(&temp_root(), execution::SHELL);
         let command = format!("{helper} daemon {action}");
-        let rejected = stdio.execute(&tab, &command, true, 10.0);
-        let result = command_result(&rejected);
-        wire::assert_field(result, "/exit_code", 1_i32);
-        assert!(text(result, "/stderr").contains("--force"), "{rejected}");
         let forced = format!("{command} --force");
+        #[cfg(windows)]
+        let stale = format!("$env:FUNCTERM_COMMAND_ID = 'expired'; {forced}");
+        #[cfg(unix)]
+        let stale = format!("FUNCTERM_COMMAND_ID=expired {forced}");
+        for (source, message) in [(command, "--force"), (stale, "active command")] {
+            let rejected = stdio.execute(&tab, &source, true, 10.0);
+            let result = command_result(&rejected);
+            wire::assert_field(result, "/exit_code", 1_i32);
+            assert!(text(result, "/stderr").contains(message), "{rejected}");
+        }
         let response = if action == "stop" {
             stdio.execute(&tab, &forced, true, 10.0)
         } else {

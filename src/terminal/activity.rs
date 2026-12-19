@@ -5,12 +5,14 @@ use anyhow::{Context as _, Result, bail};
 use core::time::Duration;
 use std::time::Instant;
 impl Terminal {
-    pub(crate) fn capture_command(
+    pub(crate) fn capture_command<T>(
         &self,
         command_id: &str,
+        fences: super::CommandFences,
         frame_id: u32,
         separate_output: bool,
-    ) -> Result<Arc<CommandCapture>> {
+        submit: impl FnOnce(Arc<CommandCapture>) -> Result<T>,
+    ) -> Result<T> {
         let mut state = self.state.lock();
         if let Some(message) = state.reader_failure.as_deref() {
             bail!("cannot start command after terminal reader failure: {message}");
@@ -19,13 +21,18 @@ impl Terminal {
             bail!("cannot start command after terminal reader closed");
         }
         let screen = Arc::clone(&state.screen);
-        state
-            .captures
-            .register(command_id, frame_id, separate_output, screen)
+        state.captures.register(
+            command_id,
+            fences,
+            frame_id,
+            separate_output,
+            screen,
+            submit,
+        )
     }
     pub(crate) fn complete_at_prompt(&self, id: &str, capture: &CommandCapture) -> Result<()> {
         let mut state = self.state.lock();
-        if capture.finished()? {
+        if matches!(capture.input_window()?, super::InputWindow::Finished) {
             return Ok(());
         }
         state.captures.finish(id, CaptureEnd::Prompt)
@@ -45,15 +52,26 @@ impl Terminal {
         .await?;
         observed.context("terminal did not report a fresh prompt")
     }
-    pub(crate) fn visible_revision(&self) -> Result<u64> {
-        let state = self.state.lock();
+    pub(crate) fn prepare_input<T>(
+        &self,
+        id: &str,
+        capture: &CommandCapture,
+        interrupt: bool,
+        target: impl FnOnce(super::InputWindow) -> Result<T>,
+    ) -> Result<(u64, T)> {
+        let mut state = self.state.lock();
         if let Some(message) = state.reader_failure.as_deref() {
             bail!("terminal reader is unavailable: {message}");
         }
         if state.reader_closed {
             bail!("terminal reader is closed");
         }
-        Ok(state.visible_revision)
+        let window = capture.input_window()?;
+        let route = target(window)?;
+        if interrupt && matches!(window, super::InputWindow::Active) {
+            state.captures.request_interrupt(id);
+        }
+        Ok((state.visible_revision, route))
     }
     pub(crate) async fn wait_for_visible_change(
         &self,

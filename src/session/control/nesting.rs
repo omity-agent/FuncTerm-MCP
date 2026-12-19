@@ -1,7 +1,8 @@
-use super::{Hub, State, Submission};
+use super::{CommandRecord, Hub, Phase, State};
+use alloc::sync::Arc;
 pub(super) struct Parent {
     route: crate::shell::frame::ShellRoute,
-    active: Option<Submission>,
+    continuation: Option<Arc<CommandRecord>>,
 }
 use crate::foundation::contract::{CommandOutcome, CommandReport};
 use crate::shell::frame::ShellFrame;
@@ -30,11 +31,11 @@ impl State {
             "invalid nested shell frame"
         );
         ensure!(
-            self.active.as_ref().map(|active| active.record.id.as_str()) == command,
+            self.claimed() == command,
             "nested shell does not belong to current command"
         );
         self.entering = Some(Activation {
-            route: child.route(cwd, None),
+            route: child.route(cwd),
             started: Instant::now(),
         });
         Ok(String::new())
@@ -49,29 +50,26 @@ impl State {
         let route = &pending.route;
         ensure!(route.frame.id() == frame, "wrong nested shell");
         let mut boundary = String::new();
-        if let Some(active) = self.active.as_ref()
-            && self.route.continuation.is_none()
+        if self.continuation.is_none()
+            && let Some(slot) = self.foreground.as_ref()
         {
             ensure!(
-                active.pending.is_none(),
+                matches!(slot.phase, Phase::Claimed),
                 "cannot suspend an unclaimed command"
             );
-            boundary = active.publish(CommandReport {
-                command_id: active.record.id.clone(),
+            let record = Arc::clone(&slot.command.record);
+            let report = CommandReport {
                 elapsed: Some(pending.started.elapsed()),
-                cwd: crate::foundation::filesystem::path_text(
-                    &route.cwd,
-                    "nested working directory",
-                )?,
                 outcome: CommandOutcome::HandedOff,
-            })?;
-            self.route.continuation = Some(active.record.id.clone());
+            };
+            boundary = self.publish(report)?;
+            self.continuation = Some(record);
         }
-        self.route.cwd.clone_from(&route.cwd);
         let next = self.entering.take().context("missing nested shell route")?;
+        self.route.cwd.clone_from(&next.route.cwd);
         self.parents.push(Parent {
             route: core::mem::replace(&mut self.route, next.route),
-            active: self.active.take(),
+            continuation: self.continuation.take(),
         });
         Ok(boundary)
     }
@@ -95,24 +93,36 @@ impl State {
         );
         let parent = self.parents.pop().context("missing parent shell")?;
         self.route = parent.route;
-        self.active = parent.active;
+        self.continuation = parent.continuation;
         Ok(String::new())
     }
 }
 impl Hub {
+    pub(in crate::session) fn resumed(&self, child: ShellFrame) -> bool {
+        let state = self.state.lock();
+        state.route.frame != child && state.continuation.is_none()
+    }
+    pub(in crate::session) fn awaiting_prompt(&self, child: ShellFrame, frame: u32) -> bool {
+        let state = self.state.lock();
+        state.route.frame != child
+            && state.route.frame.id() == frame
+            && state
+                .continuation
+                .as_ref()
+                .is_some_and(|record| !record.released.is_cancelled())
+    }
     pub(in crate::session) fn resume_at_prompt(&self, frame: u32, cwd: &str) -> Result<()> {
         let mut state = self.state.lock();
-        if state.route.continuation.is_none() {
+        let Some(record) = state.continuation.as_ref() else {
             return Ok(());
-        }
+        };
         ensure!(
             state.route.frame.id() == frame,
             "shell changed while resuming prompt"
         );
-        let active = state.active.take().context("missing suspended command")?;
-        state.route.continuation = None;
+        record.released.cancel();
+        state.continuation = None;
         state.route.cwd = PathBuf::from(cwd);
-        active.record.released.cancel();
         drop(state);
         self.changed.notify(usize::MAX);
         Ok(())

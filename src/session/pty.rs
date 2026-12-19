@@ -5,14 +5,10 @@ mod launcher;
 mod process_watch;
 mod spawn_builder;
 mod startup;
-use crate::runtime::protocol::RequestRejected;
 pub(super) use launcher::ShellLauncher;
 mod input;
 mod process;
-use super::command::ManagedCommand;
-use crate::session::command::records::CommandRecord;
 use crate::session::control::{Control, Hub};
-use crate::shell::frame::ShellFrame;
 use crate::terminal::Terminal;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
@@ -28,8 +24,6 @@ pub(super) struct ShellSession {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     pub(super) screen: Arc<Terminal>,
     #[builder(skip)]
-    busy: Mutex<Option<Arc<ManagedCommand>>>,
-    #[builder(skip)]
     terminated: Mutex<bool>,
     pub(super) command_root: PathBuf,
     pub(super) command_start_timeout: Duration,
@@ -44,22 +38,6 @@ pub(super) struct ShellSession {
     directory: Option<tempfile::TempDir>,
 }
 impl ShellSession {
-    pub(super) fn dispatch_frame(&self, tab_id: &str) -> Result<ShellFrame> {
-        let route = self.control.hub.route();
-        let busy = self.busy.lock();
-        if let Some(id) = busy
-            .as_ref()
-            .map(|command| command.id())
-            .or(route.continuation.as_deref())
-        {
-            return Err(RequestRejected::new(format!(
-                "The command was not executed because `{tab_id}` is busy with `{id}`"
-            ))
-            .into());
-        }
-        drop(busy);
-        Ok(route.frame)
-    }
     pub(super) fn hub(&self) -> Arc<Hub> {
         Arc::clone(&self.control.hub)
     }
@@ -74,33 +52,7 @@ impl ShellSession {
             .context("failed to inspect shell exit status")?
             .map(|status| status.exit_code().cast_signed()))
     }
-    pub(super) fn write_invocation(
-        &self,
-        frame: ShellFrame,
-        command: String,
-        record: Arc<CommandRecord>,
-        separate_output: bool,
-    ) -> Result<()> {
-        let choice = frame.choice;
-        let delivery = choice.dispatch_wakeup(&record.directory)?;
-        let command_source = choice.command_source(command);
-        let source = if choice == crate::shell::ShellChoice::Cmd {
-            fs_err::write(
-                record
-                    .directory
-                    .join(crate::foundation::contract::COMMAND_SCRIPT_FILE),
-                command_source,
-            )?;
-            String::new()
-        } else {
-            command_source
-        };
-        self.control
-            .hub
-            .submit(frame, record, source, separate_output, &self.screen.title())?;
-        let Some(invocation) = delivery else {
-            return Ok(());
-        };
+    pub(super) fn write_invocation(&self, invocation: &str) -> Result<()> {
         let mut writer = self.writer.lock();
         writer
             .write_all(invocation.as_bytes())

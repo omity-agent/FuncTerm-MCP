@@ -16,11 +16,7 @@ use std::path::{Path, PathBuf};
 pub(crate) enum Request {
     Ready,
     Claim,
-    Daemon {
-        service_name: String,
-        force: bool,
-        restart: Option<Restart>,
-    },
+    Daemon(DaemonRequest),
     Finish {
         id: String,
         code: i32,
@@ -42,7 +38,15 @@ pub(crate) struct Restart {
     pub(crate) single_parameter_run: bool,
 }
 #[derive(Serialize, Deserialize)]
+pub(crate) struct DaemonRequest {
+    pub(crate) service_name: String,
+    pub(crate) command: Option<String>,
+    pub(crate) force: bool,
+    pub(crate) restart: Option<Restart>,
+}
+#[derive(Serialize, Deserialize)]
 pub(crate) enum DaemonReply {
+    InactiveCommand,
     OtherService,
     ForceRequired,
     Accepted,
@@ -150,4 +154,13 @@ pub(crate) fn emit(stdio: bool, text: &str) -> Result<()> {
         terminal.flush()?;
     }
     Ok(())
+}
+pub(crate) fn active_command_id() -> Result<Option<String>> {
+    let Some(value) = std::env::var_os(shims::COMMAND_ID_ENV) else {
+        return Ok(None);
+    };
+    let command_id = value
+        .into_string()
+        .map_err(|_value| anyhow::anyhow!("command id is not UTF-8"))?;
+    Ok(Some(command_id))
 }
