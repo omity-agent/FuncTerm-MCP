@@ -104,7 +104,7 @@ impl Hub {
             Phase::Pending(_) | Phase::Claimed => None,
         }
     }
-    pub(in crate::session) fn interrupt(
+    pub(in crate::session) fn recover_at_prompt(
         &self,
         command: &ManagedCommand,
         cwd: String,
@@ -112,7 +112,7 @@ impl Hub {
         let mut state = self.state.lock();
         match *state
             .target(command)
-            .context("interrupted command is no longer current")?
+            .context("command is no longer current at prompt")?
         {
             Phase::Reported(report) => Ok(report),
             Phase::Claimed => {

@@ -13,7 +13,7 @@ enum Boundary {
         report: CommandReport,
         parent_prompt: Option<Arc<ShellPrompt>>,
     },
-    Interrupted(String),
+    Prompt(String),
 }
 impl Tab {
     pub(super) fn supervise(
@@ -98,12 +98,7 @@ impl Tab {
                     }
                     report
                 }
-                Boundary::Interrupted(cwd) => {
-                    session
-                        .screen
-                        .complete_at_prompt(command.id(), &command.capture)?;
-                    session.control.hub.interrupt(&command, cwd)?
-                }
+                Boundary::Prompt(cwd) => session.control.hub.recover_at_prompt(&command, cwd)?,
             };
             let outcome = completion.outcome;
             tab.settle_reported(&session, &command, completion)?;
@@ -140,7 +135,7 @@ async fn observe_boundary(
 ) -> Result<Boundary> {
     command.wait_for_start().await?;
     if let Some(cwd) = command.capture.wait_for_boundary().await? {
-        return Ok(Boundary::Interrupted(cwd));
+        return Ok(Boundary::Prompt(cwd));
     }
     let report = hub
         .report(command)

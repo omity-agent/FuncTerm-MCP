@@ -33,3 +33,24 @@ fn probe_command() -> String {
         quote::powershell_string(&script)
     )
 }
+#[test]
+fn caught_interrupt_preserves_reported_failure() {
+    let (_guard, tab) = crate::support::session("python");
+    let accepted = run(
+        &tab,
+        "import time\ntry:\n    print('HANDLER_READY', flush=True)\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    raise RuntimeError('handled interrupt')",
+        0.0,
+    );
+    wait_for_stdout(
+        &parse_command_id(&accepted),
+        "HANDLER_READY",
+        Duration::from_secs(10),
+    );
+    assert!(manual_write(&tab, &[3], 0.0).status.success());
+    let result = wait_for_completion(&accepted);
+    assert!(
+        result.stderr.contains("RuntimeError: handled interrupt"),
+        "{result:?}"
+    );
+    assert_eq!(result.exit_code, Some(1_i32), "{result:?}");
+}

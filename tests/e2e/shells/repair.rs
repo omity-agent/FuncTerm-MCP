@@ -124,7 +124,8 @@ fn interrupted_shells_return_to_a_usable_prompt() {
             }
         }
         let result = wait_for_completion(&accepted);
-        assert_eq!(result.exit_code, Some(130_i32), "{shell}: {result:?}");
+        let expected_code = if shell == "nu" { 1_i32 } else { 130_i32 };
+        assert_eq!(result.exit_code, Some(expected_code), "{shell}: {result:?}");
         assert_eq!(result.cwd, cwd, "{shell}: {result:?}");
         if shell == "bash" {
             for target in [&id, &tab] {

@@ -48,7 +48,9 @@ impl ShellSession {
 }
 const ETX: u8 = 3;
 #[cfg(not(windows))]
-const INTERRUPT: &[u8] = &[ETX];
+const fn segments(bytes: &[u8]) -> [&[u8]; 1] {
+    [bytes]
+}
 #[cfg(windows)]
 const INTERRUPT: &[u8] = concat!(
     "\x1b[17;29;0;1;8;1_",
@@ -57,6 +59,7 @@ const INTERRUPT: &[u8] = concat!(
     "\x1b[17;29;0;0;0;1_",
 )
 .as_bytes();
+#[cfg(windows)]
 fn segments(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
     bytes
         .split_inclusive(|byte| *byte == ETX)

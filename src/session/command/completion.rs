@@ -29,7 +29,7 @@ impl ManagedCommand {
         }
         let (title, report) = match completion {
             Completion::Reported(report) => (self.capture.title(), Some(report)),
-            Completion::Ended(_, report) => (self.capture.cancel()?, report),
+            Completion::Ended(_, report) => (self.capture.finish(None)?, report),
         };
         let mut view = self.snapshot(title, report.as_ref(), true)?;
         let reason = if report.is_some() {
@@ -50,12 +50,6 @@ impl ManagedCommand {
             view.note = command_note(&view.command.output, note);
             reason
         };
-        if self.capture.interrupted()
-            && matches!(reason, EndReason::CommandEnded)
-            && view.command.exit_code.is_some_and(|code| code != 0_i32)
-        {
-            view.command.exit_code = Some(130_i32);
-        }
         view.command.finished = true;
         let settled = self
             .outcome

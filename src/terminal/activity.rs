@@ -1,4 +1,4 @@
-use super::{CaptureEnd, CommandCapture, ShellPrompt, Terminal};
+use super::{CommandCapture, ShellPrompt, Terminal};
 use crate::runtime::wait_until;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail};
@@ -30,13 +30,6 @@ impl Terminal {
             submit,
         )
     }
-    pub(crate) fn complete_at_prompt(&self, id: &str, capture: &CommandCapture) -> Result<()> {
-        let mut state = self.state.lock();
-        if matches!(capture.input_window()?, super::InputWindow::Finished) {
-            return Ok(());
-        }
-        state.captures.finish(id, CaptureEnd::Prompt)
-    }
     pub(crate) async fn wait_for_prompt_after(&self, after: Instant) -> Result<Arc<ShellPrompt>> {
         let mut observed = None;
         wait_until(&self.changed, Duration::MAX, || {
@@ -56,7 +49,7 @@ impl Terminal {
         &self,
         id: &str,
         capture: &CommandCapture,
-        interrupt: bool,
+        ctrl_c: bool,
         target: impl FnOnce(super::InputWindow) -> Result<T>,
     ) -> Result<(u64, T)> {
         let mut state = self.state.lock();
@@ -68,8 +61,8 @@ impl Terminal {
         }
         let window = capture.input_window()?;
         let route = target(window)?;
-        if interrupt && matches!(window, super::InputWindow::Active) {
-            state.captures.request_interrupt(id);
+        if ctrl_c && matches!(window, super::InputWindow::Active) {
+            state.captures.note_ctrl_c(id);
         }
         Ok((state.visible_revision, route))
     }

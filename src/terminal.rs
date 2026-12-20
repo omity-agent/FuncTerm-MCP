@@ -11,7 +11,7 @@ pub(super) use self::emulation::configure_environment;
 use self::emulation::{PtyResponder, WindowTitleChanges};
 use self::markers::ProtocolEvent;
 pub(super) use self::markers::{CommandFences, ShellPrompt};
-use self::registry::{CaptureEnd, CaptureRegistry};
+use self::registry::CaptureRegistry;
 use self::rendering::CommandScreen;
 use crate::runtime::protocol::RichText;
 use alloc::sync::Arc;
@@ -138,9 +138,9 @@ impl TerminalState {
                 applied |= self.apply(core::mem::take(&mut pending))?;
                 match event {
                     ProtocolEvent::Start(id) => self.captures.start(&id)?,
-                    ProtocolEvent::End(id) => self.captures.finish(&id, CaptureEnd::Marker)?,
+                    ProtocolEvent::End(id) => self.captures.finish(&id)?,
                     ProtocolEvent::Prompt(prompt) => {
-                        self.captures.observe_prompt(&prompt);
+                        self.captures.observe_prompt(&prompt)?;
                         self.prompt = Some(Arc::new(prompt));
                     }
                 }

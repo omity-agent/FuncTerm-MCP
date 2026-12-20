@@ -22,19 +22,12 @@ struct CaptureState {
     phase: CapturePhase,
     title: String,
     output: Option<RenderedOutput>,
-    interruption: Interruption,
-}
-#[derive(Clone)]
-enum Interruption {
-    None,
-    Requested,
-    Prompt(String),
 }
 #[derive(Clone)]
 enum CapturePhase {
     Pending,
     Active(Instant),
-    Finished(Option<Duration>),
+    Finished(Option<Duration>, Option<String>),
     Failed(String),
 }
 impl CommandCapture {
@@ -50,7 +43,6 @@ impl CommandCapture {
                 phase: CapturePhase::Pending,
                 title: initial,
                 output: (!separate_output).then(|| RenderedOutput::new(screen)),
-                interruption: Interruption::None,
             }),
             changed: Event::new(),
         }
@@ -61,11 +53,9 @@ impl CommandCapture {
     pub(super) fn input_window(&self) -> Result<InputWindow> {
         let state = self.state.lock();
         match state.phase.clone() {
-            CapturePhase::Active(_) if !matches!(state.interruption, Interruption::Prompt(_)) => {
-                Ok(InputWindow::Active)
-            }
-            CapturePhase::Finished(_) => Ok(InputWindow::Finished),
-            CapturePhase::Pending | CapturePhase::Active(_) => Ok(InputWindow::Closed),
+            CapturePhase::Active(_) => Ok(InputWindow::Active),
+            CapturePhase::Finished(..) => Ok(InputWindow::Finished),
+            CapturePhase::Pending => Ok(InputWindow::Closed),
             CapturePhase::Failed(message) => bail!("{message}"),
         }
     }
@@ -83,17 +73,14 @@ impl CommandCapture {
     pub(crate) async fn wait_for_boundary(&self) -> Result<Option<String>> {
         let mut prompt = None;
         wait_until(&self.changed, Duration::MAX, || {
-            let state = self.state.lock();
-            let boundary = (state.phase.clone(), state.interruption.clone());
-            drop(state);
-            match boundary {
-                (CapturePhase::Failed(message), _) => bail!("{message}"),
-                (CapturePhase::Finished(_), _) => Ok(true),
-                (CapturePhase::Active(_), Interruption::Prompt(cwd)) => {
-                    prompt = Some(cwd);
+            let phase = self.state.lock().phase.clone();
+            match phase {
+                CapturePhase::Failed(message) => bail!("{message}"),
+                CapturePhase::Finished(_, cwd) => {
+                    prompt = cwd;
                     Ok(true)
                 }
-                (CapturePhase::Pending | CapturePhase::Active(_), _) => Ok(false),
+                CapturePhase::Pending | CapturePhase::Active(_) => Ok(false),
             }
         })
         .await?;
@@ -104,18 +91,18 @@ impl CommandCapture {
             let phase = self.state.lock().phase.clone();
             match phase {
                 CapturePhase::Pending => Ok(false),
-                CapturePhase::Active(_) | CapturePhase::Finished(_) => Ok(true),
+                CapturePhase::Active(_) | CapturePhase::Finished(..) => Ok(true),
                 CapturePhase::Failed(message) => bail!("{message}"),
             }
         })
         .await
     }
-    pub(crate) fn cancel(&self) -> Result<String> {
+    pub(crate) fn finish(&self, prompt_cwd: Option<String>) -> Result<String> {
         let mut state = self.state.lock();
         if let Some(output) = state.output.as_mut() {
             output.finish()?;
         }
-        state.phase = CapturePhase::Finished(state.phase.elapsed());
+        state.phase = CapturePhase::Finished(state.phase.elapsed(), prompt_cwd);
         self.changed.notify(usize::MAX);
         Ok(state.title.clone())
     }
@@ -147,30 +134,9 @@ impl CommandCapture {
         title.clone_into(&mut state.title);
         true
     }
-    pub(super) fn request_interrupt(&self) -> bool {
-        let mut state = self.state.lock();
-        if !matches!(state.phase, CapturePhase::Active(_)) {
-            return false;
-        }
-        state.interruption = Interruption::Requested;
-        true
-    }
-    pub(crate) fn interrupted(&self) -> bool {
-        !matches!(self.state.lock().interruption, Interruption::None)
-    }
-    pub(super) fn observe_prompt(&self, cwd: &str) {
-        let mut state = self.state.lock();
-        if matches!(state.phase, CapturePhase::Active(_))
-            && matches!(state.interruption, Interruption::Requested)
-        {
-            state.interruption = Interruption::Prompt(cwd.to_owned());
-            drop(state);
-            self.changed.notify(usize::MAX);
-        }
-    }
     pub(super) fn fail(&self, message: &str) {
         let mut state = self.state.lock();
-        if !matches!(state.phase, CapturePhase::Finished(_)) {
+        if !matches!(state.phase, CapturePhase::Finished(..)) {
             let failure = if let Some(output) = state.output.as_mut()
                 && let Err(error) = output.finish()
             {
@@ -188,7 +154,7 @@ impl CapturePhase {
     fn elapsed(&self) -> Option<Duration> {
         match *self {
             Self::Active(started) => Some(started.elapsed()),
-            Self::Finished(elapsed) => elapsed,
+            Self::Finished(elapsed, _) => elapsed,
             Self::Pending | Self::Failed(_) => None,
         }
     }
