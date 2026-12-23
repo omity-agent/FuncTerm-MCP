@@ -1,6 +1,8 @@
 mod interactive;
 #[cfg(windows)]
 mod niubash;
+#[cfg(unix)]
+mod unix_bash;
 mod routing;
 mod spawning;
 use crate::shell::{ShellChoice, shims};
@@ -17,12 +19,6 @@ pub(crate) fn run_if_requested() -> Result<Option<i32>> {
         return Ok(None);
     }
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
-    #[cfg(windows)]
-    if choice == ShellChoice::Bash
-        && matches!(arguments.as_slice(), [arg] if arg == shims::BASH_SESSION)
-    {
-        return niubash::run(true).map(Some);
-    }
     match LaunchRoute::detect(choice, &arguments) {
         LaunchRoute::ManagedSession => interactive::run(choice, &arguments).map(Some),
         LaunchRoute::NativeProcess => run_passthrough(choice, &arguments).map(Some),
@@ -61,9 +57,11 @@ fn is_shim_invocation() -> Result<bool> {
         )?)
 }
 fn run_passthrough(choice: ShellChoice, arguments: &[std::ffi::OsString]) -> Result<i32> {
-    #[cfg(windows)]
     if choice == ShellChoice::Bash {
-        return niubash::run(false);
+        #[cfg(unix)]
+        return unix_bash::run(arguments);
+        #[cfg(windows)]
+        return niubash::run(arguments);
     }
     let status = spawning::command(&real_executable(choice)?, arguments)
         .status()
@@ -71,11 +69,11 @@ fn run_passthrough(choice: ShellChoice, arguments: &[std::ffi::OsString]) -> Res
     Ok(exit_code(status))
 }
 fn real_executable(choice: ShellChoice) -> Result<String> {
-    #[cfg(windows)]
-    if choice == ShellChoice::Bash {
-        return crate::shell::quote::native_path(&std::env::current_exe()?);
-    }
-    std::env::var(choice.shim_env_name()).with_context(|| {
+    let Some(name) = choice.external_env_name() else {
+        let directory = std::env::var_os(shims::SHIM_DIR_ENV).context("missing shim directory")?;
+        return crate::shell::quote::native_path(&shims::bash_executable(Path::new(&directory)));
+    };
+    std::env::var(name).with_context(|| {
         format!(
             "missing real executable for {} shim",
             choice.canonical_name()

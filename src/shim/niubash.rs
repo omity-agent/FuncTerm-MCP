@@ -4,7 +4,8 @@ use anyhow::{Context as _, Result};
 use niubash_runtime::Shell;
 use rubash::{invocation::ShellInvocation, script_driver};
 use std::path::PathBuf;
-pub(super) fn run(managed: bool) -> Result<i32> {
+pub(super) fn run(arguments: &[std::ffi::OsString]) -> Result<i32> {
+    let managed = matches!(arguments, [arg] if arg == crate::shell::shims::BASH_SESSION);
     niubash_runtime::console_guard::prefer_utf8_code_page();
     niubash_runtime::console_guard::enable_vt_output();
     niubash_runtime::ctrl_c::install();

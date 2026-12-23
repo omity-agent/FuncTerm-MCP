@@ -11,11 +11,11 @@ mod terminal;
 extern crate alloc;
 use anyhow::Result;
 #[inline]
-pub async fn run() -> Result<std::process::ExitCode> {
+pub fn run() -> Result<std::process::ExitCode> {
     if let Some(code) = shim::run_if_requested()? {
         return Ok(shim::process_exit(code));
     }
-    app::run().await
+    app::run()
 }
 fn init_diagnostics(filter: &str) -> anyhow::Result<()> {
     use anyhow::Context as _;

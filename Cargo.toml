@@ -204,9 +204,10 @@ which = "*"
 [target.'cfg(unix)'.dependencies]
 exacl = { git = "https://github.com/byllyfish/exacl" }
 kill_tree = { git = "https://github.com/oneofthezombies/kill-tree" }
-nix = { version = "*", features = ["user"] }
+nix = { version = "*", features = ["signal", "user"] }
 privdrop = { git = "https://github.com/jedisct1/rust-privdrop" }
 rustix = { version = "*", features = ["process"] }
+scallop = { git = "https://github.com/pkgcraft/pkgcraft" }
 tokio = { version = "*", features = ["io-util", "process"] }
 
 [target.'cfg(windows)'.dependencies]

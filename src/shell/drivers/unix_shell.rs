@@ -33,7 +33,6 @@ fi
 aliases_enabled_@VAR_SUFFIX@=0
 if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
     builtin shopt -u expand_aliases
-    builtin bind '"\C-j": accept-line'
     "#;
     let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
     let initialization = initialization_script(
@@ -48,7 +47,7 @@ if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
         ""
     };
     let script = format!(
-        "{profile}{style}{guard}{initialization}\nPS1='\\[\\e]9999;{};prompt;{};$(functerm_native_cwd)\\e\\\\\\]'\"$PS1\"\n",
+        "{profile}{style}{guard}{initialization}\nPS1='\\e]9999;{};prompt;{};${{PWD}}\\e\\\\'\"$PS1\"\n",
         context.marker, context.frame_id
     );
     fs_err::write(&init_path, VariableNamespace::new().render(&script))?;

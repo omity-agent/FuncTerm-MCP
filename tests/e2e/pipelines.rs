@@ -41,7 +41,6 @@ fn piped_bash_does_not_take_over_the_terminal() {
         assert_parent(&created, parent);
     }
 }
-#[cfg(windows)]
 #[test]
 fn bash_runs_commands_and_scripts_without_a_system_shell() {
     let guard = crate::support::locked_with_env(&[]);

@@ -64,7 +64,6 @@ ignore_style = true
 
 [shell.executables]
 powershell = ["pwsh", "pwsh-preview"]
-bash = ["bash"]
 nushell = ["nu"]
 zsh = ["zsh"]
 cmd = ["cmd"]

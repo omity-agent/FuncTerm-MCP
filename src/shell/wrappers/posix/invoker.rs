@@ -1,14 +1,8 @@
 use super::super::variables;
-use super::PosixDialect;
 use crate::foundation::contract::{
     COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV, SESSION_COMMANDS_DIRECTORY, STDERR_FILE, STDOUT_FILE,
 };
-pub(in crate::shell) fn script(zsh: bool) -> String {
-    let dialect = if zsh {
-        PosixDialect::Zsh
-    } else {
-        PosixDialect::Bash
-    };
+pub(super) fn script() -> String {
     format!(
         r#"functerm_prepare_command() {{
     {{
@@ -25,12 +19,13 @@ pub(in crate::shell) fn script(zsh: bool) -> String {
     stderr_file_@VAR_SUFFIX@="$directory_@VAR_SUFFIX@/{stderr}"
     previous_command_id_@VAR_SUFFIX@="${{{command_id_env}-}}"
     previous_command_directory_@VAR_SUFFIX@="${{{command_dir_env}-}}"
-    {previous_flags}
+    had_previous_command_id_@VAR_SUFFIX@="${{{command_id_env}+1}}"
+    had_previous_command_directory_@VAR_SUFFIX@="${{{command_dir_env}+1}}"
     {snapshot}
     export {command_id_env}="$command_id_@VAR_SUFFIX@"
     export {command_dir_env}="$directory_@VAR_SUFFIX@"
     functerm_ensure_shim_path || return 1
-    {cd} "$working_directory_@VAR_SUFFIX@" || return 1
+    builtin cd -- "$working_directory_@VAR_SUFFIX@" || return 1
     builtin printf '%s' "$start_@VAR_SUFFIX@" > /dev/tty
 }}
 functerm_finish_command() {{
@@ -66,9 +61,7 @@ fi
         stderr = STDERR_FILE,
         command_id_env = COMMAND_ID_ENV,
         command_dir_env = COMMAND_DIRECTORY_ENV,
-        previous_flags = dialect.previous_flags(),
         snapshot = variables::posix_environment_snapshot(),
         restore = variables::posix_environment_restore(),
-        cd = dialect.cd(),
     )
 }

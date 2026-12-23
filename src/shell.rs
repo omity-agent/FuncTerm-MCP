@@ -51,16 +51,16 @@ impl ShellChoice {
             Self::Python => "Python",
         }
     }
-    pub(crate) const fn shim_env_name(self) -> &'static str {
-        match self {
+    pub(crate) const fn external_env_name(self) -> Option<&'static str> {
+        Some(match self {
             Self::PowerShell => "FUNCTERM_REAL_POWERSHELL",
-            Self::Bash => "FUNCTERM_REAL_BASH",
+            Self::Bash => return None,
             Self::NuShell => "FUNCTERM_REAL_NUSHELL",
             Self::Zsh => "FUNCTERM_REAL_ZSH",
             Self::Cmd => "FUNCTERM_REAL_CMD",
             Self::Bun => "FUNCTERM_REAL_BUN",
             Self::Python => "FUNCTERM_REAL_PYTHON",
-        }
+        })
     }
     pub(crate) const fn shim_executable_names(self) -> &'static [&'static str] {
         match self {
@@ -91,9 +91,6 @@ impl ShellChoice {
         let executables = &settings.shell.executables;
         Some(match self {
             Self::PowerShell => &executables.powershell,
-            #[cfg(unix)]
-            Self::Bash => &executables.bash,
-            #[cfg(windows)]
             Self::Bash => return None,
             Self::NuShell => &executables.nushell,
             Self::Zsh => &executables.zsh,

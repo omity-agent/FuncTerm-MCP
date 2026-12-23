@@ -10,6 +10,7 @@ use crate::runtime::protocol::{KeyboardInput, Request};
 use crate::runtime::{bridge, service_control};
 use anyhow::{Context as _, Result};
 use base64_turbo::STANDARD;
+#[tokio::main(flavor = "current_thread")]
 pub(crate) async fn run() -> Result<std::process::ExitCode> {
     let args = help::parse()?;
     match args

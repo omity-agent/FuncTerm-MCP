@@ -11,6 +11,9 @@ pub(crate) struct ManagedEnvironment {
     pub(crate) variables: Vec<(OsString, OsString)>,
     pub(crate) executable: PathBuf,
 }
+pub(crate) fn bash_executable(directory: &Path) -> PathBuf {
+    directory.join(if cfg!(windows) { "bash.exe" } else { "bash" })
+}
 #[cfg(windows)]
 pub(crate) const BASH_SESSION: &str = "--functerm-session";
 pub(crate) const CURRENT_SHELL_ENV: &str = "FUNCTERM_CURRENT_SHELL";
@@ -26,7 +29,7 @@ pub(crate) const SESSION_ROOT_ENV: &str = "FUNCTERM_SESSION_ROOT";
 pub(crate) const SHIM_DIR_ENV: &str = "FUNCTERM_SHIM_DIR";
 pub(crate) const TAB_ID_ENV: &str = "FUNCTERM_TAB_ID";
 pub(crate) const HOST_SERVICE_ENV: &str = "FUNCTERM_HOST_SERVICE";
-pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 20] = [
+pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 19] = [
     HOST_SERVICE_ENV,
     TAB_ID_ENV,
     DAEMON_SERVICE_NAME_ENV,
@@ -41,7 +44,6 @@ pub(crate) const PROTECTED_ENVIRONMENT_NAMES: [&str; 20] = [
     IGNORE_SHELL_STYLE_ENV,
     LOAD_PROFILE_ENV,
     "FUNCTERM_REAL_POWERSHELL",
-    "FUNCTERM_REAL_BASH",
     "FUNCTERM_REAL_NUSHELL",
     "FUNCTERM_REAL_ZSH",
     "FUNCTERM_REAL_CMD",
@@ -61,11 +63,7 @@ pub(crate) fn environment(
     let started = std::time::Instant::now();
     let resolve = |choice: ShellChoice| -> Result<PathBuf> {
         let Some(candidates) = choice.executable_candidates(settings) else {
-            return Ok(shim_dir.join(format!(
-                "{}{}",
-                choice.canonical_name(),
-                std::env::consts::EXE_SUFFIX
-            )));
+            return Ok(bash_executable(shim_dir));
         };
         super::executable::select_available_executable(
             choice, candidates, &inherited, cwd, identity,
@@ -95,10 +93,9 @@ pub(crate) fn environment(
         ),
     ];
     for &shell in ShellChoice::all() {
-        #[cfg(windows)]
-        if shell == ShellChoice::Bash {
+        let Some(name) = shell.external_env_name() else {
             continue;
-        }
+        };
         let resolved = if shell == current_shell {
             Ok(executable.clone())
         } else {
@@ -106,7 +103,7 @@ pub(crate) fn environment(
         };
         if let Ok(resolved_path) = resolved {
             env.push((
-                OsString::from(shell.shim_env_name()),
+                OsString::from(name),
                 resolved_path.into_os_string(),
             ));
         }

@@ -1,17 +1,16 @@
-use super::PosixDialect;
 use crate::foundation::contract::{COMMAND_DIRECTORY_ENV, COMMAND_ID_ENV};
-pub(super) fn helpers(dialect: PosixDialect) -> String {
+pub(super) fn helpers(emulate: &str) -> String {
     format!(
         r#"functerm_restore_command_environment() {{
-{emulate}    if {test_one}; then
-        export {command_id_env}="$2"
+{emulate}    if [[ "$1" == 1 ]]; then
+        export {COMMAND_ID_ENV}="$2"
     else
-        unset {command_id_env}
+        unset {COMMAND_ID_ENV}
     fi
-    if {test_three}; then
-        export {command_dir_env}="$4"
+    if [[ "$3" == 1 ]]; then
+        export {COMMAND_DIRECTORY_ENV}="$4"
     else
-        unset {command_dir_env}
+        unset {COMMAND_DIRECTORY_ENV}
     fi
 }}
 functerm_publish_done() {{
@@ -32,15 +31,6 @@ functerm_publish_done() {{
         --session-exit "$shell_exit_@VAR_SUFFIX@" \
         --directory "$native_directory_@VAR_SUFFIX@" $replay_@VAR_SUFFIX@
 }}
-functerm_terminal_helper() (
-    builtin set -o pipefail
-    "$@" --stdio < /dev/null 2>&1 | "$cat_@VAR_SUFFIX@" > /dev/tty
-)
 functerm_restore_status() {{ return "$1"; }}"#,
-        emulate = dialect.emulate(),
-        command_id_env = COMMAND_ID_ENV,
-        command_dir_env = COMMAND_DIRECTORY_ENV,
-        test_one = dialect.test_arg("1"),
-        test_three = dialect.test_arg("3"),
     )
 }

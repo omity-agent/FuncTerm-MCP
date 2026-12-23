@@ -12,7 +12,7 @@ RUN <<EOF
 set -o errexit
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install --yes --no-install-recommends gdb python3 ripgrep zsh
+apt-get install --yes --no-install-recommends gdb libacl1-dev libclang-dev python3 ripgrep zsh
 rm --recursive --force /var/lib/apt/lists/*
 rustup component add clippy rustfmt rust-src
 EOF
