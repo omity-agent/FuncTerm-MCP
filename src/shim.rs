@@ -1,10 +1,10 @@
 mod interactive;
 #[cfg(windows)]
 mod niubash;
-#[cfg(unix)]
-mod unix_bash;
 mod routing;
 mod spawning;
+#[cfg(unix)]
+mod unix_bash;
 use crate::shell::{ShellChoice, shims};
 use anyhow::{Context as _, Result};
 use routing::LaunchRoute;

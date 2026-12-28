@@ -18,7 +18,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         .unwrap_or_else(|| CliCommand::Mcp(stdio::Options::default()))
     {
         CliCommand::InternalEnsureShims { directory } => {
-            crate::shell::shims::ensure_directory(&directory)
+            crate::shell::shims::Installation::default().ensure(&directory)
         }
         CliCommand::InternalReadGraphic { request } => privileges::medium::serve(&request),
         CliCommand::InternalLaunchDaemon => crate::runtime::client::run_daemon_launcher(),

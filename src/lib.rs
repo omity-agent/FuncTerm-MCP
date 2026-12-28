@@ -1,5 +1,5 @@
 #![cfg_attr(unix, feature(process_setsid))]
-#![feature(once_cell_try)]
+#![recursion_limit = "256"]
 mod app;
 mod foundation;
 mod mcp;
