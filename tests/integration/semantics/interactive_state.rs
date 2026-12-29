@@ -1,6 +1,8 @@
+#[cfg(windows)]
+use crate::support::wait_for_stdout;
 use crate::support::{
     complete_command, create_tab, locked_with_env, parse_command_id, parse_command_result, run_cli,
-    tagged_content, temp_dir, wait_for_completion, wait_for_stdout,
+    tagged_content, temp_dir, wait_for_completion,
 };
 #[test]
 fn bash_declarations_arguments_dispatch_and_status_survive_submissions() {

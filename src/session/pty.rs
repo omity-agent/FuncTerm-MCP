@@ -44,6 +44,11 @@ impl ShellSession {
     pub(super) fn terminal(&self) -> Arc<Terminal> {
         Arc::clone(&self.screen)
     }
+    #[cfg(unix)]
+    pub(super) fn exit_code(&self) -> Result<Option<i32>> {
+        process_watch::exit_code(self.child.lock().as_ref())
+    }
+    #[cfg(windows)]
     pub(super) fn exit_code(&self) -> Result<Option<i32>> {
         Ok(self
             .child

@@ -21,7 +21,14 @@ use std::sync::LazyLock;
 static INHERITED_PATH: LazyLock<Option<OsString>> = LazyLock::new(|| {
     let path = std::env::var_os("PATH")?;
     let entries = std::env::split_paths(&path).filter(|entry| !is_functerm_shim_directory(entry));
-    Some(std::env::join_paths(entries).unwrap())
+    #[cfg(unix)]
+    let test_path = {
+        let portable = Path::new(env!("CARGO_MANIFEST_DIR")).join(".test-tools/powershell");
+        entries.chain(portable.join("pwsh").is_file().then_some(portable))
+    };
+    #[cfg(not(unix))]
+    let test_path = entries;
+    Some(std::env::join_paths(test_path).unwrap())
 });
 pub(crate) fn apply(command: &mut Command, environment: &[(String, String)]) {
     for (name, _) in std::env::vars_os() {

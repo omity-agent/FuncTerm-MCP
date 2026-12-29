@@ -1,7 +1,17 @@
 use crate::support::{
-    create_tab, locked_with_env, parse_command_result, parse_tab_created, run, run_cli, temp_dir,
+    locked_with_env, parse_command_result, parse_tab_created, run, run_cli, temp_dir,
 };
 use std::fs;
+use std::path::Path;
+fn tab_with_profile(cwd: &Path, shell: &str) -> String {
+    parse_tab_created(&run_cli(&[
+        "new-tab",
+        "--starting-directory",
+        cwd.to_str().unwrap(),
+        "--starting-shell",
+        shell,
+    ]))
+}
 #[test]
 fn bash_preserves_user_profile_and_repairs_dispatch_conflicts() {
     let home = tempfile::tempdir().unwrap();
@@ -23,7 +33,7 @@ set -o history
     .unwrap();
     let _guard = locked_with_env(&[("HOME", home.path().to_str().unwrap())]);
     let cwd = temp_dir("bash-profile");
-    let created = create_tab(&cwd, "bash");
+    let created = tab_with_profile(&cwd, "bash");
     let loaded = parse_command_result(&run(
         &created,
         "profile_alias\nprintf '%s\\n' \"$FUNCTERM_LOAD_PROFILE\"\nbuiltin test -z \"${HISTFILE-}\" || exit 99\nfalse",
@@ -75,7 +85,7 @@ export FUNCTERM_SESSION_ROOT=broken
     )
     .unwrap();
     let _guard = locked_with_env(&[("HOME", home.path().to_str().unwrap())]);
-    let created = create_tab(&temp_dir("zsh-profile"), "zsh");
+    let created = tab_with_profile(&temp_dir("zsh-profile"), "zsh");
     let result = parse_command_result(&run(
         &created,
         "profile_function\nprint -r -- \"$ZDOTDIR\"",

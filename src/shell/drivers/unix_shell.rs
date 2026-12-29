@@ -26,14 +26,14 @@ pub(super) fn bash_startup(context: StartupContext<'_>) -> Result<DriverStartup>
     } else {
         ""
     };
-    let guard = r#"if [[ $- == *e* ]]; then
+    let guard = r"if [[ $- == *e* ]]; then
     printf '%s\n' 'FuncTerm: disabling errexit to preserve command completion reporting' >&2
     builtin set +o errexit
 fi
 aliases_enabled_@VAR_SUFFIX@=0
 if builtin shopt -q expand_aliases; then aliases_enabled_@VAR_SUFFIX@=1; fi
     builtin shopt -u expand_aliases
-    "#;
+    ";
     let restore = "if builtin test \"$aliases_enabled_@VAR_SUFFIX@\" = 1; then builtin shopt -s expand_aliases; fi\nbuiltin unset aliases_enabled_@VAR_SUFFIX@\n";
     let initialization = initialization_script(
         context,
@@ -127,8 +127,8 @@ builtin export PS2='> '
 builtin export PS4='+ '
 ";
 const ZSH_PLAIN_STYLE: &str = "builtin export NO_COLOR=1
-builtin typeset -ga precmd_functions=()
-builtin typeset -ga preexec_functions=()
+typeset -ga precmd_functions=()
+typeset -ga preexec_functions=()
 builtin export PROMPT='> '
 builtin export RPROMPT=''
 builtin export PS1='> '

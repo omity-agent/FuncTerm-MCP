@@ -32,7 +32,7 @@ impl PendingShell {
         };
         time_consumption::blocking(move || self.finish(published)).await
     }
-    fn finish(mut self, published: Result<bool>) -> Result<Arc<ShellSession>> {
+    fn finish(self, published: Result<bool>) -> Result<Arc<ShellSession>> {
         self.verify(published?)
             .with_context(|| format!("failed to initialize {} at {}", self.shell, self.executable))
             .inspect_err(|_error| tracing::debug!(shim_dir = %self.shim_dir.display(), "shell initialization failed"))?;
@@ -54,16 +54,10 @@ impl PendingShell {
         drop(self.master);
         Ok(Arc::new(self.session))
     }
-    fn verify(&mut self, published: bool) -> Result<()> {
+    fn verify(&self, published: bool) -> Result<()> {
         ensure!(!self.stopping.is_cancelled(), "daemon is shutting down");
         let screen = &self.session.screen;
-        if let Some(status) = self
-            .session
-            .child
-            .get_mut()
-            .try_wait()
-            .context("failed to inspect shell startup")?
-        {
+        if let Some(status) = self.session.exit_code()? {
             bail!(
                 "shell exited during startup with status {status}; screen: {}",
                 screen.contents().text.trim()

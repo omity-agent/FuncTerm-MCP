@@ -6,6 +6,7 @@ use base64_turbo::STANDARD;
 use serde::{Deserialize, Serialize};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
+#[cfg(not(target_os = "macos"))]
 use wezterm_escape_parser::apc::KittyImageData;
 pub(crate) const LIMIT: usize = 48 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
@@ -29,12 +30,7 @@ impl Resource {
             "Kitty transmission too large"
         );
         if self.medium == Medium::Shared {
-            let data = KittyImageData::SharedMem {
-                name: self.name.clone(),
-                data_offset: self.offset,
-                data_size: self.size,
-            }
-            .load_data()?;
+            let data = self.read_shared()?;
             ensure!(data.len() <= LIMIT, "shared image too large");
             return Ok(data);
         }
@@ -61,9 +57,72 @@ impl Resource {
         }
         Ok(bytes)
     }
+    #[cfg(not(target_os = "macos"))]
+    fn read_shared(&self) -> Result<Vec<u8>> {
+        Ok(KittyImageData::SharedMem {
+            name: self.name.clone(),
+            data_offset: self.offset,
+            data_size: self.size,
+        }
+        .load_data()?)
+    }
+    #[cfg(target_os = "macos")]
+    fn read_shared(&self) -> Result<Vec<u8>> {
+        use rustix::shm;
+        let name = self.name.as_str();
+        let fd = shm::open(name, shm::OFlags::RDONLY, shm::Mode::empty())?;
+        let bytes = copy_shared_region(&fd, self.offset.unwrap_or_default(), self.size)?;
+        if let Err(error) = shm::unlink(name) {
+            tracing::warn!(%error, "failed to unlink Kitty shared memory");
+        }
+        Ok(bytes)
+    }
     fn argument(&self) -> Result<String> {
         Ok(STANDARD.encode(rmp_serde::to_vec(self)?))
     }
+}
+#[cfg(target_os = "macos")]
+fn copy_shared_region(
+    fd: &std::os::fd::OwnedFd,
+    data_offset: u32,
+    data_size: Option<u32>,
+) -> Result<Vec<u8>> {
+    use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+    let length = usize::try_from(rustix::fs::fstat(fd)?.st_size)?;
+    let offset = usize::try_from(data_offset)?;
+    let available = length
+        .checked_sub(offset)
+        .context("invalid shared image offset")?;
+    let size = data_size
+        .map(usize::try_from)
+        .transpose()?
+        .unwrap_or(available);
+    ensure!(
+        size > 0 && size <= available && size <= LIMIT,
+        "invalid shared image size"
+    );
+    let skip = offset % rustix::param::page_size();
+    let mapped = skip + size;
+    let start = u64::try_from(offset - skip)?;
+    let mut bytes = vec![0_u8; size];
+    let ptr = unsafe {
+        mmap(
+            core::ptr::null_mut(),
+            mapped,
+            ProtFlags::READ,
+            MapFlags::SHARED,
+            fd,
+            start,
+        )?
+    };
+    let src = ptr.cast::<u8>().wrapping_add(skip);
+    unsafe {
+        core::ptr::copy_nonoverlapping(src, bytes.as_mut_ptr(), size);
+    }
+    unsafe {
+        munmap(ptr, mapped)?;
+    }
+    Ok(bytes)
 }
 fn disposable(path: &Path) -> Result<bool> {
     let resolved = std::fs::canonicalize(path)?;

@@ -104,6 +104,7 @@ public sealed class FuncTermSubmission {{
             execution = pipeline;
             if (separate) {{
                 capture = new FuncTermOutputCapture(directory);
+                if (!OperatingSystem.IsWindows()) pipeline.StateChanged += RestoreConsole;
                 FuncTermConsoleHost.Separate(pipeline);
             }}
             setHost.Invoke(host, new object[] {{ new FuncTermConsoleHost(host, separate, Exit) }});
@@ -112,6 +113,12 @@ public sealed class FuncTermSubmission {{
             failed = true;
             ReportFailure("prepare", error);
         }}
+    }}
+    void RestoreConsole(object sender, PipelineStateEventArgs args) {{
+        if (!HasEnded(args.PipelineStateInfo.State)) return;
+        ((Pipeline)sender).StateChanged -= RestoreConsole;
+        try {{ capture?.Dispose(); }}
+        catch (Exception error) {{ AbortCompletion(error); }}
     }}
     void ObservePrompt(object sender, CommandLookupEventArgs args) {{
         if (args.CommandName != "prompt" || (execution != null && !HasEnded(execution.PipelineStateInfo.State))) return;
