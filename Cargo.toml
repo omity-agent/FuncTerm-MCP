@@ -210,6 +210,9 @@ rustix = { version = "*", features = ["process"] }
 scallop = { git = "https://github.com/pkgcraft/pkgcraft" }
 tokio = { version = "*", features = ["io-util", "process"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "*", features = ["mm", "param", "shm"] }
+
 [target.'cfg(windows)'.dependencies]
 niubash-runtime = { git = "https://github.com/unixwin/niubash" }
 rubash = { git = "https://github.com/unixwin/rubash.git", branch = "main" }

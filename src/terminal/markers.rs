@@ -20,7 +20,7 @@ impl CommandFences {
         format!("\x1b]9999;{};start;{id}\x1b\\", self.start)
     }
     pub(crate) fn end(&self, id: &str) -> String {
-        format!("\x1b]9999;{};end;{id}\x1b\\", self.end)
+        format!("\x18\x1b]9999;{};end;{id}\x1b\\", self.end)
     }
 }
 pub(super) enum ProtocolEvent {

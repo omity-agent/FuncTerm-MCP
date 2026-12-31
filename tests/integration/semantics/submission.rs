@@ -1,6 +1,6 @@
-use crate::support::{
-    complete_command, create_tab, locked_with_env, run_cli, temp_dir, wait_for_completion,
-};
+use crate::support::complete_command;
+#[cfg(windows)]
+use crate::support::{create_tab, locked_with_env, run_cli, temp_dir, wait_for_completion};
 #[test]
 fn bun_await_preserves_multiline_execution_and_persistent_bindings() {
     let (_guard, tab) = crate::support::session("bun");

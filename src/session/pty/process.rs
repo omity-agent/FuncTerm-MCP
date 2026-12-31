@@ -14,7 +14,7 @@ pub(super) fn guard(
 }
 pub(in crate::session) struct ProcessTree {
     #[cfg(unix)]
-    process_id: Mutex<Option<u32>>,
+    process_id: Mutex<Option<rustix::process::Pid>>,
     #[cfg(windows)]
     job: Mutex<Option<super::containment::ProcessGuard>>,
 }
@@ -31,9 +31,7 @@ impl ProcessTree {
                 tree_killer.is_none(),
                 "an external process guard is not supported for Unix PTYs"
             );
-            let process_id = child
-                .process_id()
-                .context("shell child does not expose a process id")?;
+            let process_id = super::process_watch::observe_process(child)?;
             Ok(Self {
                 process_id: Mutex::new(Some(process_id)),
             })
@@ -56,17 +54,26 @@ impl ProcessTree {
     }
     #[cfg(unix)]
     pub(super) fn terminate(&self) -> Result<()> {
+        use rustix::io::Errno;
+        use rustix::process::{Signal, kill_process_group};
         let mut stored_process_id = self.process_id.lock();
-        let Some(process_id) = *stored_process_id else {
+        let Some(group) = *stored_process_id else {
             return Ok(());
         };
+        let process_id = u32::try_from(group.as_raw_pid())?;
         let config = Config {
+            include_target: false,
             signal: "SIGKILL".to_owned(),
-            ..Default::default()
         };
         tracing::debug!(process_id, "terminating shell process tree");
         kill_tree_with_config(process_id, &config)
             .with_context(|| format!("failed to terminate shell process tree {process_id}"))?;
+        match kill_process_group(group, Signal::KILL) {
+            Ok(()) | Err(Errno::SRCH) => {}
+            #[cfg(target_os = "macos")]
+            Err(Errno::PERM) if super::process_watch::poll_exit(group)?.is_some() => {}
+            Err(error) => return Err(error).context("failed to terminate shell process group"),
+        }
         tracing::debug!(process_id, "shell process tree termination requested");
         *stored_process_id = None;
         drop(stored_process_id);

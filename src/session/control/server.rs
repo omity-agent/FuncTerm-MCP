@@ -11,6 +11,46 @@ use std::ffi::OsString;
 use std::path::Path;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::codec::{Framed, LinesCodec};
+#[cfg(unix)]
+fn socket_path(root: &Path, name: &str) -> Result<(String, Option<tempfile::TempDir>)> {
+    use std::os::unix::{fs::PermissionsExt as _, net::SocketAddr};
+    let mut path = root.join(name);
+    let directory = if SocketAddr::from_pathname(&path).is_ok() {
+        None
+    } else {
+        let short = tempfile::Builder::new()
+            .prefix("functerm-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")
+            .context("failed to create private shell socket directory")?;
+        path = short.path().join(name);
+        Some(short)
+    };
+    Ok((
+        crate::foundation::filesystem::path_text(&path, "shell socket")?,
+        directory,
+    ))
+}
+#[cfg(all(test, unix))]
+#[test]
+fn long_socket_paths_use_a_private_directory_only_when_needed() -> Result<()> {
+    use std::os::unix::{fs::PermissionsExt as _, net::UnixListener};
+    let name = nanoid::nanoid!();
+    let root = Path::new("/tmp");
+    let (short, original_directory) = socket_path(root, name.as_str())?;
+    assert_eq!(Path::new(&short), root.join(name.as_str()));
+    assert!(original_directory.is_none());
+    let long = root.join("目录".repeat(24));
+    let (path, fallback) = socket_path(&long, name.as_str())?;
+    let directory = fallback.context("expected a short socket directory")?;
+    let parent = directory.path().to_owned();
+    assert_eq!(parent.join(name.as_str()), Path::new(&path));
+    assert_eq!(parent.metadata()?.permissions().mode() & 0o077, 0);
+    drop(UnixListener::bind(path)?);
+    drop(directory);
+    assert!(!parent.try_exists()?);
+    Ok(())
+}
 pub(in crate::session) struct Control {
     pub(in crate::session) hub: Arc<Hub>,
     worker: JoinHandle<()>,
@@ -29,8 +69,7 @@ impl Control {
         #[cfg(windows)]
         let path = format!(r"\\.\pipe\functerm-{name}");
         #[cfg(unix)]
-        let path =
-            crate::foundation::filesystem::path_text(&root.join(name.as_str()), "shell socket")?;
+        let (path, socket_directory) = socket_path(root, name.as_str())?;
         let options = ListenerOptions::new().name(path.as_str().to_fs_name::<GenericFilePath>()?);
         #[cfg(windows)]
         let listener = {
@@ -41,8 +80,13 @@ impl Control {
         };
         #[cfg(unix)]
         let listener = {
-            let socket = options.create_tokio()?;
-            identity.secure_socket(Path::new(&path))?;
+            let socket = options
+                .create_tokio()
+                .context("failed to bind shell control socket")?;
+            identity.secure_socket(
+                Path::new(&path),
+                socket_directory.as_ref().map(tempfile::TempDir::path),
+            )?;
             socket
         };
         variables.push((
@@ -55,6 +99,8 @@ impl Control {
         let shared = Arc::clone(&hub);
         let limit = settings.max_frame_bytes;
         let worker = tokio::spawn(async move {
+            #[cfg(unix)]
+            let _socket_directory = socket_directory;
             let mut peers = JoinSet::new();
             loop {
                 tokio::select! {

@@ -130,14 +130,14 @@ fn kitty_local_media_are_materialized_before_replay() {
         std::fs::write(&temporary, [5, 6, 7]).unwrap();
         let ordinary = STANDARD.encode(file.to_str().unwrap());
         let once = STANDARD.encode(temporary.to_str().unwrap());
-        let name = format!("tty-graphics-protocol-{}", nanoid::nanoid!());
+        let name = format!("ft-{}", nanoid::nanoid!());
         #[cfg(windows)]
         let setup = format!(
             "import mmap\nmapping=mmap.mmap(-1,4,tagname='{name}')\nmapping[:]=bytes([8,9,10,11])"
         );
         #[cfg(unix)]
         let setup = format!(
-            "from multiprocessing import shared_memory\nmapping=shared_memory.SharedMemory(name='{name}',create=True,size=4)\nmapping.buf[:]=bytes([8,9,10,11])"
+            "from multiprocessing import shared_memory\nmapping=shared_memory.SharedMemory(name='{name}',create=True,size=4)\nmapping.buf[:4]=bytes([8,9,10,11])"
         );
         let memory = STANDARD.encode(if cfg!(windows) {
             name

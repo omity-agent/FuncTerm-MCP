@@ -34,10 +34,17 @@ impl ShellIdentity {
             .as_ref()
             .map(|account| vec!["--uid".into(), account.uid.as_raw().to_string().into()])
     }
-    pub(crate) fn secure_socket(&self, path: &Path) -> Result<()> {
-        if let Some(account) = &self.account
+    pub(crate) fn secure_socket(
+        &self,
+        path: &Path,
+        private_directory: Option<&Path>,
+    ) -> Result<()> {
+        if let Some(account) = self.account.as_ref()
             && !account.uid.is_root()
         {
+            if let Some(directory) = private_directory {
+                workspace_acl::grant(directory, &account.name, exacl::Perm::EXECUTE, false)?;
+            }
             workspace_acl::grant(
                 path,
                 &account.name,
@@ -55,7 +62,7 @@ impl ShellIdentity {
         shim_dir: &Path,
     ) -> Result<()> {
         workspace_acl::secure_tab(tab_root)?;
-        if let Some(account) = &self.account
+        if let Some(account) = self.account.as_ref()
             && !account.uid.is_root()
         {
             workspace_acl::delegate(runtime_root, generation_root, tab_root, shim_dir, account)?;

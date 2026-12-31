@@ -56,12 +56,25 @@ fn wait_for_process(handle: OwnedHandle) -> Result<()> {
     result
 }
 #[cfg(unix)]
-fn observe_process(child: &(dyn Child + Send + Sync)) -> Result<rustix::process::Pid> {
+pub(super) fn observe_process(child: &dyn Child) -> Result<rustix::process::Pid> {
     let raw = child
         .process_id()
         .context("shell child has no Unix process id")?;
     let pid = i32::try_from(raw).context("shell process id exceeds the Unix pid range")?;
+    anyhow::ensure!(pid > 1_i32, "invalid shell process group");
     rustix::process::Pid::from_raw(pid).context("shell process id is zero")
+}
+#[cfg(unix)]
+pub(super) fn exit_code(child: &(dyn Child + Send + Sync)) -> Result<Option<i32>> {
+    poll_exit(observe_process(child)?)
+}
+#[cfg(unix)]
+pub(super) fn poll_exit(pid: rustix::process::Pid) -> Result<Option<i32>> {
+    use rustix::process::{WaitId, WaitIdOptions, waitid};
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+    let status = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(pid), options))
+        .context("failed to inspect shell exit status")?;
+    Ok(status.map(|info| info.exit_status().unwrap_or(1_i32)))
 }
 #[cfg(unix)]
 fn wait_for_process(pid: rustix::process::Pid) -> Result<()> {

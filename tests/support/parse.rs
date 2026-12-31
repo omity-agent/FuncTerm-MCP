@@ -33,9 +33,11 @@ pub(crate) fn parse_command_result(output: &Output) -> CommandResult {
         time_consumption: element(text, "TIME_CONSUMPTION"),
         stdout: tagged_content(text, "STDOUT")
             .or_else(|| tagged_content(text, "OUTPUT"))
+            .and_then(|body| body.strip_prefix('\n'))
             .unwrap_or_default()
             .to_owned(),
         stderr: tagged_content(text, "STDERR")
+            .and_then(|body| body.strip_prefix('\n'))
             .unwrap_or_default()
             .trim_end()
             .to_owned(),

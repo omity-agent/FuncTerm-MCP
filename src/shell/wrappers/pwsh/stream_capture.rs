@@ -60,6 +60,7 @@ pub(super) fn source() -> String {
     readonly StreamWriter output, error;
     readonly IntPtr originalOutput, originalError;
     readonly int savedOutput, savedError;
+    bool disposed;
     readonly bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
     public string Stdout {{ get; private set; }}
     public string Stderr {{ get; private set; }}
@@ -86,6 +87,8 @@ pub(super) fn source() -> String {
         Console.SetOut(output); Console.SetError(error);
     }}
     public void Dispose() {{
+        if (disposed) return;
+        disposed = true;
         output.Flush(); error.Flush();
         Console.SetOut(previousOut); Console.SetError(previousError);
         if (windows) {{
