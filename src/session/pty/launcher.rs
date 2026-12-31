@@ -17,14 +17,14 @@ use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use core::time::Duration;
 use parking_lot::Mutex;
-use std::sync::OnceLock;
 pub(in crate::session) struct ShellLauncher {
     settings: Settings,
     host: Arc<crate::session::Host>,
     stopping: tokio_util::sync::CancellationToken,
     generation_root: std::path::PathBuf,
     shim_dir: std::path::PathBuf,
-    shim_ready: (OnceLock<()>, OnceLock<()>),
+    normal: shims::Installation,
+    elevated: shims::Installation,
     runtime_root: std::path::PathBuf,
 }
 impl ShellLauncher {
@@ -44,7 +44,8 @@ impl ShellLauncher {
             stopping: tokio_util::sync::CancellationToken::new(),
             generation_root,
             shim_dir,
-            shim_ready: (OnceLock::new(), OnceLock::new()),
+            normal: shims::Installation::default(),
+            elevated: shims::Installation::default(),
             runtime_root: root,
         })
     }
@@ -72,6 +73,7 @@ impl ShellLauncher {
         let shim_dir = self
             .shim_dir
             .join(if elevated { "elevated" } else { "normal" });
+        #[cfg(unix)]
         fs_err::create_dir_all(&shim_dir)?;
         #[cfg(unix)]
         identity.prepare_workspace(
@@ -80,12 +82,6 @@ impl ShellLauncher {
             tab_root,
             &shim_dir,
         )?;
-        let ready = if elevated {
-            &self.shim_ready.1
-        } else {
-            &self.shim_ready.0
-        };
-        ready.get_or_try_init(|| shims::ensure_directory(&shim_dir))?;
         let frame = ShellFrame::root(starting_shell);
         let route = frame.route(starting_directory.clone());
         let command_root = workspace::tab_commands_directory(tab_root);
@@ -127,6 +123,12 @@ impl ShellLauncher {
             self.settings.shell.ignore_style,
             EnvironmentSnapshot::from_variables(variables),
         )?;
+        let installation = if elevated {
+            &self.elevated
+        } else {
+            &self.normal
+        };
+        installation.ensure(&shim_dir)?;
         let size = self.settings.terminal.pty_size()?;
         let spawned =
             spawn_builder::launch(&executable, startup, &starting_directory, &identity, size)?;

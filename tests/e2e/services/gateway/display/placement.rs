@@ -1,6 +1,6 @@
 use super::wire::{McpSession, command_result, text};
 use base64_turbo::STANDARD;
-fn capture(headers: [&str; 2], separator: &str, tail: &str) -> (String, String) {
+fn capture(headers: [&str; 2], separator: &str, between: &str, tail: &str) -> (String, String) {
     let mut session = McpSession::new();
     let tab = session.python_tab();
     let png = super::graphics_roundtrip::encode(
@@ -24,15 +24,12 @@ fn capture(headers: [&str; 2], separator: &str, tail: &str) -> (String, String) 
         let blocks = super::wire::field(response, "/result/content")
             .as_array()
             .unwrap();
-        let between = blocks
-            .iter()
-            .skip_while(|block| text(block, "/type") != "image")
-            .skip(1)
-            .take_while(|block| text(block, "/type") != "image")
-            .map(|block| text(block, "/text"))
-            .collect::<String>();
-        assert_eq!(between, separator.replace("\r\n", "\n"));
-        assert!(text(blocks.last().unwrap(), "/text").starts_with("\nend"));
+        assert!(text(blocks.first().unwrap(), "/text").ends_with("start"));
+        assert!(text(blocks.last().unwrap(), "/text").starts_with("end"));
+        assert_eq!(blocks.len(), if between.is_empty() { 4 } else { 5 });
+        if !between.is_empty() {
+            assert_eq!(text(response, "/result/content/2/text"), between);
+        }
     };
     check_blocks(&reply);
     if tail.is_empty() {
@@ -62,6 +59,7 @@ fn repeated_png_keeps_each_display_header() {
         ["width=4;height=2", "width=8;height=2;preserveAspectRatio=0"],
         "\r\n",
         "",
+        "",
     );
     let headers = replay
         .split('\x07')
@@ -78,7 +76,7 @@ fn repeated_png_keeps_each_display_header() {
 #[test]
 fn multiline_images_do_not_replay_their_own_cursor_motion() {
     let header = "width=6;height=3;preserveAspectRatio=0";
-    let (replay, output) = capture([header; 2], "\r\n\r\nmiddle\r\n", "");
+    let (replay, output) = capture([header; 2], "\r\n\r\nmiddle\r\n", "\nmiddle", "");
     let sequence = format!("\x1b]1337;File={header};inline=1:PNG\x07");
     assert_eq!(replay, format!("{sequence}\n\nmiddle\n{sequence}"));
     assert_eq!(output, "start\n\u{fffc}\n\n\n\nmiddle\n\u{fffc}\n\n\nend");
@@ -86,14 +84,14 @@ fn multiline_images_do_not_replay_their_own_cursor_motion() {
 #[test]
 fn adjacent_single_cell_images_survive_scrollback() {
     let header = "width=1;height=1;preserveAspectRatio=0";
-    let (replay, _) = capture([header; 2], "", &"\r\nscroll".repeat(100));
+    let (replay, _) = capture([header; 2], "", "", &"\r\nscroll".repeat(100));
     let sequence = format!("\x1b]1337;File={header};inline=1:PNG\x07");
     assert_eq!(replay, sequence.repeat(2));
 }
 #[test]
 fn stationary_images_preserve_explicit_line_breaks() {
     let header = "width=4;height=2;preserveAspectRatio=0;doNotMoveCursor=1";
-    let (replay, _) = capture([header; 2], "\r\n\r\n\r\n", "");
+    let (replay, _) = capture([header; 2], "\r\n\r\n\r\n", "\n", "");
     let sequence =
         "\x1b]1337;File=width=4;height=2;preserveAspectRatio=0;inline=1;doNotMoveCursor=1:PNG\x07";
     assert_eq!(replay, format!("{sequence}\n\n\n{sequence}"));

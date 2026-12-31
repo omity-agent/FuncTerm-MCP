@@ -46,6 +46,8 @@ sys.stdout.flush()",
         assert_eq!(found.len(), 3, "{response}");
         assert!(text(&response, "/result/content/0/text").ends_with("left"));
         assert_eq!(text(&response, "/result/content/2/text"), "middle");
+        assert_eq!(text(&response, "/result/content/4/text"), "right");
+        assert!(text(&response, "/result/content/6/text").starts_with("end"));
         let [first, second, third] = found.first_chunk::<3>().unwrap().each_ref();
         assert_eq!(first, &png);
         assert_eq!(

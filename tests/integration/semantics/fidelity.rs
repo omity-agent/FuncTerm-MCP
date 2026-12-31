@@ -140,3 +140,13 @@ fn separated_output_replaces_malformed_and_incomplete_utf8_without_losing_the_sh
     let resumed = complete_command(&tab, ":");
     assert_eq!(resumed.exit_code, Some(0_i32), "{resumed:?}");
 }
+#[test]
+fn separated_output_distinguishes_c1_sequences_from_utf8_and_replacement_text() {
+    let (_guard, tab) = crate::support::session("python");
+    let source = r"import sys
+_ = sys.stdout.buffer.write(b'\x9b38;5;42mgreen\x9b0m \xe5\x9b\x9b \xc2\x9b1mbold\xc2\x9b0m\x9c\xc2\x9c')
+_ = sys.stderr.buffer.write(b'\x9d8;;https://example.invalid\x9clink\x9d8;;\x9c \xff \xef\xbf\xbd31mplain\xef\xbf\xbd0m')";
+    let result = complete_command(&tab, source);
+    assert_eq!(result.stdout.trim(), "green 四 bold");
+    assert_eq!(result.stderr.trim(), "link � �31mplain�0m");
+}

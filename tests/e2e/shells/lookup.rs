@@ -93,3 +93,29 @@ fn executable_probe_command(shell: &str, isolated: bool) -> String {
     };
     format!("{}{invocation}", if isolated { prefix } else { "" })
 }
+#[test]
+fn bash_startup_recovers_missing_shims() {
+    let (_guard, first) = crate::support::session(crate::support::SHELL);
+    let root = crate::support::tab_directory(&first);
+    let directory = root.ancestors().nth(2).unwrap().join("shims/normal");
+    let close = |tab: &str| {
+        assert!(
+            crate::support::run_cli(&["close", "--tab-id", tab])
+                .status
+                .success()
+        );
+    };
+    close(&first);
+    let bash = directory.join(format!("bash{}", std::env::consts::EXE_SUFFIX));
+    let entrypoint = directory.join(format!("functerm{}", std::env::consts::EXE_SUFFIX));
+    std::fs::remove_dir_all(&directory).unwrap();
+    for missing in [None, Some(&bash), Some(&entrypoint)] {
+        if let Some(path) = missing {
+            std::fs::remove_file(path).unwrap();
+        }
+        let tab = create_tab(&crate::support::temp_root(), "bash");
+        complete_command(&tab, "bash -c 'echo READY'").assert_output(0, "READY");
+        assert!(same_file::is_same_file(&bash, &entrypoint).unwrap());
+        close(&tab);
+    }
+}

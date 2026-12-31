@@ -15,13 +15,13 @@ sys.stdout.flush()
 _ = sys.stderr.buffer.write(b'\x1b]8;;https://example.invalid')
 sys.stderr.flush()
 _ = input()
-_ = sys.stdout.buffer.write(b'1mnext \xe4')
+_ = sys.stdout.buffer.write(b'1m\x9b4mnext\x9b0m \xe5')
 sys.stdout.flush()
-_ = sys.stderr.buffer.write(b'\x1b\\\xe4')
+_ = sys.stderr.buffer.write(b'\x1b\\\x9d8;;https://example.invalid\x9c\x9b3')
 sys.stderr.flush()
 _ = input()
-_ = sys.stdout.buffer.write(b'\xbd\xa0\xe5\xa5\xbd \xf0\x9f\xa7\xa0')
-_ = sys.stderr.buffer.write(b'\xbd\xa0\xe5\xa5\xbd \xf0\x9f\xa7\xa0')
+_ = sys.stdout.buffer.write(b'\x9b\x9b\xe4\xbd\xa0\xe5\xa5\xbd \xf0\x9f\xa7\xa0')
+_ = sys.stderr.buffer.write(b'2m\xe4\xbd\xa0\xe5\xa5\xbd \xf0\x9f\xa7\xa0')
 ";
     let started = session.execute(&tab, command, true, 0.5);
     let id = text(command_result(&started), "/command_id").to_owned();
@@ -53,8 +53,8 @@ _ = sys.stderr.buffer.write(b'\xbd\xa0\xe5\xa5\xbd \xf0\x9f\xa7\xa0')
     assert_field(result, "/exit_code", 0_i32);
     let stdout = text(result, "/stdout");
     let stderr = text(result, "/stderr");
-    assert_eq!(stdout, "hello world next 你好 🧠");
-    assert!(stderr.contains("你好 🧠"), "{accepted}");
+    assert_eq!(stdout, "hello world next 四你好 🧠");
+    assert_eq!(stderr, "你好 🧠");
     assert_field(
         result,
         "/total_output_tokens",
