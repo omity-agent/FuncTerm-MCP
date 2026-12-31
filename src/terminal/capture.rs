@@ -1,6 +1,6 @@
 use super::{rendering::CommandScreen, transcript::RenderedOutput};
 use crate::runtime::protocol::RichText;
-use crate::runtime::wait_until;
+use crate::runtime::{wait_for, wait_until};
 use alloc::sync::Arc;
 use anyhow::{Result, bail, ensure};
 use core::time::Duration;
@@ -71,20 +71,15 @@ impl CommandCapture {
             .transpose()
     }
     pub(crate) async fn wait_for_boundary(&self) -> Result<Option<String>> {
-        let mut prompt = None;
-        wait_until(&self.changed, Duration::MAX, || {
+        wait_for(&self.changed, || {
             let phase = self.state.lock().phase.clone();
             match phase {
                 CapturePhase::Failed(message) => bail!("{message}"),
-                CapturePhase::Finished(_, cwd) => {
-                    prompt = cwd;
-                    Ok(true)
-                }
-                CapturePhase::Pending | CapturePhase::Active(_) => Ok(false),
+                CapturePhase::Finished(_, cwd) => Ok(Some(cwd)),
+                CapturePhase::Pending | CapturePhase::Active(_) => Ok(None),
             }
         })
-        .await?;
-        Ok(prompt)
+        .await
     }
     pub(crate) async fn wait_started(&self, limit: Duration) -> Result<bool> {
         wait_until(&self.changed, limit, || {
@@ -103,8 +98,10 @@ impl CommandCapture {
             output.finish()?;
         }
         state.phase = CapturePhase::Finished(state.phase.elapsed(), prompt_cwd);
+        let title = state.title.clone();
+        drop(state);
         self.changed.notify(usize::MAX);
-        Ok(state.title.clone())
+        Ok(title)
     }
     pub(crate) fn freeze(&self) -> Result<()> {
         if let Some(output) = self.state.lock().output.as_mut() {

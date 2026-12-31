@@ -8,7 +8,6 @@ use crate::session::control::Hub;
 use crate::terminal::{ShellPrompt, Terminal};
 use alloc::sync::Arc;
 use anyhow::Result;
-use core::time::Duration;
 #[derive(Clone, Copy)]
 pub(in crate::session) enum SessionEnd {
     Closed,
@@ -20,8 +19,8 @@ pub(super) async fn wait_for_resumption(
     terminal: &Terminal,
     hub: &Hub,
 ) -> Result<Option<Arc<ShellPrompt>>> {
-    let published = crate::runtime::wait_until(&hub.changed, Duration::MAX, || {
-        Ok(hub.resumed(command.frame))
+    let published = crate::runtime::wait_for(&hub.changed, || {
+        Ok(hub.resumed(command.frame).then_some(()))
     });
     tokio::select! {
         biased;

@@ -7,6 +7,7 @@ use crate::foundation::contract::HELPER_EXECUTABLE_ENV;
 use crate::foundation::environment::{EnvironmentSnapshot, environment_name_equals};
 use crate::foundation::privileges::ShellIdentity;
 use crate::shell::ShellChoice;
+use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ pub(crate) fn environment(
     session_root: &Path,
     shim_dir: &Path,
     current_shell: ShellChoice,
-    inherited: EnvironmentSnapshot,
+    inherited: Arc<EnvironmentSnapshot>,
     cwd: &Path,
     identity: &ShellIdentity,
 ) -> Result<ManagedEnvironment> {
@@ -68,7 +69,7 @@ pub(crate) fn environment(
             env.push((OsString::from(name), resolved_path.into_os_string()));
         }
     }
-    let mut inherited_env = inherited.into_variables();
+    let mut inherited_env = Arc::unwrap_or_clone(inherited).into_variables();
     inherited_env.retain(|pair| !is_managed_name(&pair.0));
     inherited_env.extend(env);
     tracing::debug!("FTTIME resolve {}", started.elapsed().as_micros());

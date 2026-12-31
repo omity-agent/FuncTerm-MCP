@@ -77,3 +77,47 @@ impl CommandOutput {
         }
     }
 }
+
+use super::{
+    Payload, ViewResult,
+    format::{command_document, element, tab_created_plain_text, tab_document},
+};
+impl Payload {
+    pub(crate) fn into_plain_text(self) -> String {
+        match self {
+            Self::Pong => element("PONG", ""),
+            Self::ShutdownComplete => element("DAEMON_STOPPED", ""),
+            Self::TabCreated { tab_id } => tab_created_plain_text(&tab_id),
+            Self::TabClosed { tab_id } => element("TAB_CLOSED", &tab_id),
+            Self::KeyboardWritten { view } => view.plain_text(false, None),
+            Self::CommandAccepted { command_id, view } => view.plain_text(false, Some(&command_id)),
+            Self::View(view) => view.into_plain_text(),
+        }
+    }
+}
+impl ViewResult {
+    pub(crate) fn into_plain_text(self) -> String {
+        self.plain_text(true, None)
+    }
+    fn plain_text(self, include_alive: bool, command_id: Option<&str>) -> String {
+        match self {
+            Self::Tab {
+                shell,
+                screen,
+                note,
+            } => tab_document(&shell.presentation(include_alive), &screen, &note).replay(),
+            Self::Command {
+                shell,
+                command,
+                note,
+                end_reason: _,
+            } => command_document(
+                &shell.presentation(include_alive),
+                &command,
+                &note,
+                command_id,
+            )
+            .replay(),
+        }
+    }
+}

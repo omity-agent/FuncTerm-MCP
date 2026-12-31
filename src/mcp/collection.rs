@@ -1,5 +1,5 @@
 use super::{internal_error, output::EntryOutput};
-use crate::runtime::protocol::RequestRejected;
+use crate::runtime::protocol::{RequestRejected, format::Document};
 use rmcp::{
     ErrorData,
     model::{CallToolResult, ContentBlock},
@@ -24,35 +24,33 @@ pub(super) fn combine(
     let mut content = Vec::with_capacity(count);
     let mut failed = false;
     for (index, entry) in entries.into_iter().enumerate() {
-        let (mut text, images, result) = match entry {
-            Ok(output) => (output.document.text, output.document.images, output.value),
+        let (mut document, result) = match entry {
+            Ok(output) => (output.document, output.value),
             Err(error) => {
                 let RequestRejected(message) = error.downcast().map_err(internal_error)?;
                 failed = true;
                 (
-                    message.clone(),
-                    Vec::new(),
+                    Document::plain(message.clone()),
                     rmcp::serde_json::to_value(EntryResult::<Value>::Failure { error: message })
                         .map_err(internal_error)?,
                 )
             }
         };
-        if index + 1 < count && !text.ends_with('\n') {
-            text.push('\n');
+        if index + 1 < count && !document.text.ends_with('\n') {
+            document.text.push('\n');
         }
-        if images.is_empty() {
-            content.push(ContentBlock::text(text));
-        } else {
-            let mut start = 0;
-            for image in images {
-                if start < image.offset {
-                    content.push(ContentBlock::text(text.get(start..image.offset).unwrap()));
+        if document.has_images() {
+            for (text, image) in document.segments() {
+                if !text.is_empty() {
+                    content.push(ContentBlock::text(text));
                 }
-                let encoded = image.picture.raster.png().map_err(internal_error)?;
-                content.push(ContentBlock::image(encoded, "image/png"));
-                start = image.next_text_offset();
+                if let Some(picture) = image {
+                    let encoded = picture.raster.png().map_err(internal_error)?;
+                    content.push(ContentBlock::image(encoded, "image/png"));
+                }
             }
-            content.push(ContentBlock::text(text.get(start..).unwrap()));
+        } else {
+            content.push(ContentBlock::text(document.text));
         }
         results.push(result);
     }

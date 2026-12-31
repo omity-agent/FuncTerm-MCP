@@ -1,5 +1,6 @@
 use crate::foundation::environment::EnvironmentSnapshot;
 use crate::foundation::privileges::{ShellIdentity, query_process};
+use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 use itertools::Itertools as _;
 use semver::Version;
@@ -7,7 +8,7 @@ use std::path::{Path, PathBuf};
 pub(super) fn select(
     candidates: impl Iterator<Item = PathBuf>,
     cwd: &Path,
-    environment: &EnvironmentSnapshot,
+    environment: &Arc<EnvironmentSnapshot>,
     identity: &ShellIdentity,
 ) -> Result<PathBuf> {
     #[cfg(windows)]
@@ -50,18 +51,17 @@ use query_version as probe;
 fn probe(
     executable: &Path,
     cwd: &Path,
-    environment: &EnvironmentSnapshot,
+    environment: &Arc<EnvironmentSnapshot>,
     identity: &ShellIdentity,
 ) -> Result<Version> {
-    use alloc::sync::Arc;
     use std::sync::{LazyLock, OnceLock};
-    type Key = Arc<(PathBuf, PathBuf, EnvironmentSnapshot, bool)>;
+    type Key = Arc<(PathBuf, PathBuf, Arc<EnvironmentSnapshot>, bool)>;
     type Probe = Arc<OnceLock<Result<Version, String>>>;
     static ACTIVE: LazyLock<dashmap::DashMap<Key, Probe>> = LazyLock::new(dashmap::DashMap::new);
     let key = Arc::new((
         executable.to_owned(),
         cwd.to_owned(),
-        environment.clone(),
+        Arc::clone(environment),
         identity.needs_normal_host(),
     ));
     let pending = Arc::clone(ACTIVE.entry(Arc::clone(&key)).or_default().value());

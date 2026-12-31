@@ -22,7 +22,9 @@ pub(super) async fn finish(
         Ok(Shutdown::Hosted(request)) => {
             let _startup = daemon_lock::acquire_startup(&settings)?;
             if let Some(command) = request.settled
-                && tokio::time::timeout(timeout, command).await.is_err()
+                && tokio::time::timeout(timeout, command.cancelled())
+                    .await
+                    .is_err()
             {
                 tracing::warn!("timed out waiting for the command requesting daemon shutdown");
             }

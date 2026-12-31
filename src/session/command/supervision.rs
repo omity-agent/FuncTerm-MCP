@@ -7,7 +7,6 @@ use crate::session::control::Hub;
 use crate::terminal::{ShellPrompt, Terminal};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
-use core::time::Duration;
 enum Boundary {
     Reported {
         report: CommandReport,
@@ -26,12 +25,11 @@ impl Tab {
         self.supervisors.spawn(async move {
             let observation = tokio::select! {
                 biased;
-                settled = command.wait(Duration::MAX) => settled.map(|()| None),
-                observed = observe_boundary(&command, &terminal, &hub) => observed.map(Some),
+                () = command.settled.cancelled() => return,
+                observed = observe_boundary(&command, &terminal, &hub) => observed,
             };
             let outcome = match observation {
-                Ok(Some(boundary)) => tab.settle_observed(Arc::clone(&command), boundary).await,
-                Ok(None) => return,
+                Ok(boundary) => tab.settle_observed(Arc::clone(&command), boundary).await,
                 Err(_) if command.is_settled() => return,
                 Err(error) => Err(error),
             };

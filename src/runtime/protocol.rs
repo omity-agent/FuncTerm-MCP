@@ -1,4 +1,5 @@
 use crate::shell::ShellChoice;
+use alloc::sync::Arc;
 mod media;
 use core::num::NonZeroUsize;
 use core::time::Duration;
@@ -134,16 +135,16 @@ pub(crate) struct TabSpec {
     pub(crate) starting_shell: ShellChoice,
     pub(crate) load_profile: bool,
     pub(crate) elevated: bool,
-    pub(crate) environment: EnvironmentSnapshot,
+    pub(crate) environment: Arc<EnvironmentSnapshot>,
 }
 impl Request {
     pub(crate) fn new_tab(
+        environment: Arc<EnvironmentSnapshot>,
         directory: Option<&std::path::Path>,
         starting_shell: ShellChoice,
         load_profile: bool,
         elevated: bool,
     ) -> anyhow::Result<Self> {
-        let environment = EnvironmentSnapshot::capture();
         let starting_directory = environment.starting_directory(directory)?;
         Ok(Self::NewTab(TabSpec {
             starting_directory,

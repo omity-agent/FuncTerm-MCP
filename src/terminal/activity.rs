@@ -1,7 +1,7 @@
 use super::{CommandCapture, ShellPrompt, Terminal};
-use crate::runtime::wait_until;
+use crate::runtime::{wait_for, wait_until};
 use alloc::sync::Arc;
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use core::time::Duration;
 use std::time::Instant;
 impl Terminal {
@@ -31,19 +31,16 @@ impl Terminal {
         )
     }
     pub(crate) async fn wait_for_prompt_after(&self, after: Instant) -> Result<Arc<ShellPrompt>> {
-        let mut observed = None;
-        wait_until(&self.changed, Duration::MAX, || {
-            observed = self
+        wait_for(&self.changed, || {
+            Ok(self
                 .state
                 .lock()
                 .prompt
                 .as_ref()
                 .filter(|prompt| prompt.observed_at > after)
-                .cloned();
-            Ok(observed.is_some())
+                .cloned())
         })
-        .await?;
-        observed.context("terminal did not report a fresh prompt")
+        .await
     }
     pub(crate) fn prepare_input<T>(
         &self,
@@ -106,18 +103,17 @@ impl Terminal {
         self.lifetime_changed.notify(usize::MAX);
     }
     pub(crate) async fn wait_for_exit(&self) -> Result<bool> {
-        wait_until(&self.lifetime_changed, Duration::MAX, || {
+        wait_for(&self.lifetime_changed, || {
             let state = self.state.lock();
             if state.session_stopped {
-                return Ok(true);
+                return Ok(Some(false));
             }
             if let Some(message) = state.process_failure.as_deref() {
                 bail!("{message}");
             }
-            Ok(state.process_exited)
+            Ok(state.process_exited.then_some(true))
         })
-        .await?;
-        Ok(!self.state.lock().session_stopped)
+        .await
     }
     pub(crate) fn session_stopped(&self) {
         self.state.lock().session_stopped = true;
@@ -125,11 +121,10 @@ impl Terminal {
         self.changed.notify(usize::MAX);
     }
     pub(crate) async fn wait_for_shutdown(&self) -> Result<()> {
-        wait_until(&self.lifetime_changed, Duration::MAX, || {
-            Ok(self.state.lock().session_stopped)
+        wait_for(&self.lifetime_changed, || {
+            Ok(self.state.lock().session_stopped.then_some(()))
         })
-        .await?;
-        Ok(())
+        .await
     }
     pub(crate) fn reader_closed(&self) {
         let mut state = self.state.lock();

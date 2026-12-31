@@ -136,7 +136,7 @@ impl Attachment {
             picture: Arc::clone(&self.picture),
         }
     }
-    pub(crate) const fn next_text_offset(&self) -> usize {
+    pub(super) const fn next_text_offset(&self) -> usize {
         self.offset + '\u{fffc}'.len_utf8() + self.cursor_rows
     }
     pub(crate) fn insert(

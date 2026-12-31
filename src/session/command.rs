@@ -10,7 +10,6 @@ use crate::foundation::contract::CommandReport;
 use crate::runtime::protocol::{
     CommandOutput, CommandSnapshot, EndReason, OutputTokenizer, OutputTokens,
 };
-use crate::runtime::wait_until;
 use crate::session::command::records::{CommandRecord, command_snapshot};
 use crate::shell::frame::ShellFrame;
 use crate::terminal::CommandCapture;
@@ -20,10 +19,11 @@ use core::time::Duration;
 use parking_lot::Mutex;
 use std::sync::OnceLock;
 use std::time::Instant;
+use tokio_util::sync::CancellationToken;
 pub(super) struct ManagedCommand {
     pub(super) frame: ShellFrame,
     pub(super) record: Arc<CommandRecord>,
-    pub(super) settled: event_listener::Event,
+    pub(super) settled: CancellationToken,
     started_at: Instant,
     start_timeout: Duration,
     output: Mutex<OutputState>,
@@ -51,7 +51,7 @@ impl ManagedCommand {
         Self {
             frame,
             record,
-            settled: event_listener::Event::new(),
+            settled: CancellationToken::new(),
             started_at: Instant::now(),
             start_timeout,
             outcome: OnceLock::new(),
@@ -66,9 +66,13 @@ impl ManagedCommand {
     pub(super) fn id(&self) -> &str {
         &self.record.id
     }
-    pub(super) async fn wait(&self, limit: Duration) -> Result<()> {
-        wait_until(&self.settled, limit, || Ok(self.is_settled())).await?;
-        Ok(())
+    pub(super) async fn wait(&self, limit: Duration) {
+        if !limit.is_zero() && !self.is_settled() {
+            tokio::select! {
+                () = self.settled.cancelled() => {}
+                () = tokio::time::sleep(limit) => {}
+            }
+        }
     }
     fn is_settled(&self) -> bool {
         self.outcome.get().is_some()

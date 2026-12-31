@@ -6,7 +6,7 @@ use crate::foundation::{
     config::{self, wait_timeout_from_seconds},
     privileges,
 };
-use crate::runtime::protocol::{KeyboardInput, Request};
+use crate::runtime::protocol::{EnvironmentSnapshot, KeyboardInput, Request};
 use crate::runtime::{bridge, service_control};
 use anyhow::{Context as _, Result};
 use base64_turbo::STANDARD;
@@ -102,6 +102,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         } => {
             let settings = config::load()?;
             let request = Request::new_tab(
+                alloc::sync::Arc::new(EnvironmentSnapshot::capture()),
                 starting_directory.as_deref(),
                 starting_shell,
                 settings.shell.load_profile && !no_profile,

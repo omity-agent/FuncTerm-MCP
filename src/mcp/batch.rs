@@ -1,4 +1,8 @@
-use super::{McpServer, collection, operations::Operation, output};
+use super::{
+    McpServer, collection,
+    operations::{BatchContext, Operation},
+    output,
+};
 use crate::runtime::client::DaemonClient;
 use core::time::Duration;
 use rmcp::{
@@ -28,9 +32,10 @@ impl McpServer {
         if let Err(message) = validate(&entries) {
             return Ok(input_error(message));
         }
+        let context = BatchContext::new(&self.settings);
         let requests = entries
             .into_iter()
-            .map(|entry| entry.prepare(&self.settings))
+            .map(|entry| entry.prepare(&context))
             .collect::<Vec<_>>();
         let mut first = if self.dispatcher.is_none() && requests.iter().any(Result::is_ok) {
             Some(
@@ -45,15 +50,16 @@ impl McpServer {
         let operations = requests.into_iter().map(|request| {
             let client = if request.is_ok() { first.take() } else { None };
             async move {
-                let value = request?(budget.saturating_sub(started.elapsed()));
+                let prepare = request?;
+                let value = || prepare(budget.saturating_sub(started.elapsed()));
                 let payload = if let Some(dispatcher) = self.dispatcher.as_ref() {
-                    dispatcher.execute(value).await?
+                    dispatcher.execute(value()).await?
                 } else {
                     let mut connection = match client {
                         Some(initial) => initial,
                         None => DaemonClient::connect(&self.settings).await?,
                     };
-                    connection.call(value).await?
+                    connection.call(value()).await?
                 };
                 output::present(payload)
             }
@@ -62,7 +68,7 @@ impl McpServer {
         if results.iter().any(|entry| {
             entry
                 .as_ref()
-                .is_ok_and(|output| !output.document.images.is_empty())
+                .is_ok_and(|output| output.document.has_images())
         }) {
             return crate::runtime::protocol::time_consumption::blocking(move || {
                 Ok(collection::combine(results))

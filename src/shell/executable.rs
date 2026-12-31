@@ -1,3 +1,4 @@
+use alloc::sync::Arc;
 mod powershell_version;
 mod snapshot_system;
 #[cfg(windows)]
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 pub(super) fn select_available_executable(
     choice: ShellChoice,
     candidates: &[String],
-    environment: &EnvironmentSnapshot,
+    environment: &Arc<EnvironmentSnapshot>,
     cwd: &Path,
     identity: &ShellIdentity,
 ) -> Result<PathBuf> {

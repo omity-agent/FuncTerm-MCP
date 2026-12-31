@@ -80,6 +80,16 @@ sys.stdout.flush()",
         if !separate {
             assert_eq!(images(&session.view(&[(id, 1000)], 1.0)).len(), 0);
             assert_eq!(images(&session.view(&[(&tab, 1)], 1.0)), found);
+            let closed = crate::support::run_cli(&["close", "--tab-id", &tab]);
+            assert!(closed.status.success(), "{closed:?}");
+            let history = session.view(&[(id, 1), (&tab, 1)], 0.0);
+            for entry in super::wire::entries(&history) {
+                super::wire::assert_field(entry, "/result/shell/alive", false);
+            }
+            assert_eq!(
+                images(&history),
+                [found.as_slice(), found.as_slice()].concat()
+            );
         }
     }
 }

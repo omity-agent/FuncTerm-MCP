@@ -25,11 +25,11 @@ use rmcp::{
 pub(crate) use streamable::HttpServer;
 #[derive(Clone)]
 struct McpServer {
-    settings: Settings,
+    settings: Arc<Settings>,
     dispatcher: Option<Arc<Dispatcher>>,
     fix_privilege: Option<FixPrivilege>,
     output_mode: Option<OutputMode>,
-    tool_router: ToolRouter<Self>,
+    tool_router: Arc<ToolRouter<Self>>,
 }
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for McpServer {
@@ -83,11 +83,11 @@ impl McpServer {
     ) -> Result<Self> {
         let tool_router = operations::router(&settings.mcp, fix_privilege, output_mode)?;
         Ok(Self {
-            settings,
+            settings: Arc::new(settings),
             dispatcher,
             fix_privilege,
             output_mode,
-            tool_router,
+            tool_router: Arc::new(tool_router),
         })
     }
 }

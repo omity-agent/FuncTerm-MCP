@@ -1,5 +1,5 @@
 use super::{emulation, graphics::Graphics};
-use crate::runtime::protocol::{Attachment, RichText};
+use crate::runtime::protocol::Attachment;
 use encoding_rs::{Decoder, DecoderResult};
 use portable_pty::PtySize;
 use wezterm_escape_parser::{Action, ControlCode, parser::Parser};
@@ -19,8 +19,13 @@ impl StreamDecoder {
             model: None,
         }
     }
-    pub(crate) fn append(&mut self, bytes: &[u8], finished: bool, stream: &mut RichText) {
-        let mut text = String::from(core::mem::take(&mut stream.text));
+    pub(crate) fn append(
+        &mut self,
+        bytes: &[u8],
+        finished: bool,
+        text: &mut String,
+        images: &mut Vec<Attachment>,
+    ) {
         parse_stream(
             &mut self.decoder,
             &mut self.parser,
@@ -36,7 +41,7 @@ impl StreamDecoder {
                 Action::Control(ControlCode::FormFeed) => text.push('\x0c'),
                 graphic @ (Action::KittyImage(_) | Action::OperatingSystemCommand(_)) => {
                     if let Some(picture) = self.graphics.stream(graphic) {
-                        Attachment::insert(&mut text, &mut stream.images, picture, 0);
+                        Attachment::insert(text, images, picture, 0);
                     }
                 }
                 graphic @ Action::Sixel(_) => {
@@ -54,7 +59,7 @@ impl StreamDecoder {
                     model.advance_bytes(b"\x1b[H\x1b[2J");
                     model.screen_mut().erase_scrollback();
                     if let Some(picture) = self.graphics.perform(model, graphic) {
-                        Attachment::insert(&mut text, &mut stream.images, picture, 0);
+                        Attachment::insert(text, images, picture, 0);
                     }
                 }
                 Action::Control(_)
@@ -64,7 +69,6 @@ impl StreamDecoder {
                 | Action::XtGetTcap(_) => {}
             },
         );
-        stream.text = text.into();
     }
 }
 fn parse_stream(

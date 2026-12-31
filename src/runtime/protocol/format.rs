@@ -1,45 +1,4 @@
-use super::{
-    Attachment, CommandOutput, CommandView, Payload, RichText, ShellPresentation, ViewResult,
-};
-impl Payload {
-    pub(crate) fn into_plain_text(self) -> String {
-        match self {
-            Self::Pong => element("PONG", ""),
-            Self::ShutdownComplete => element("DAEMON_STOPPED", ""),
-            Self::TabCreated { tab_id } => tab_created_plain_text(&tab_id),
-            Self::TabClosed { tab_id } => element("TAB_CLOSED", &tab_id),
-            Self::KeyboardWritten { view } => view.plain_text(false, None),
-            Self::CommandAccepted { command_id, view } => view.plain_text(false, Some(&command_id)),
-            Self::View(view) => view.into_plain_text(),
-        }
-    }
-}
-impl ViewResult {
-    pub(crate) fn into_plain_text(self) -> String {
-        self.plain_text(true, None)
-    }
-    fn plain_text(self, include_alive: bool, command_id: Option<&str>) -> String {
-        match self {
-            Self::Tab {
-                shell,
-                screen,
-                note,
-            } => tab_document(&shell.presentation(include_alive), &screen, &note).replay(),
-            Self::Command {
-                shell,
-                command,
-                note,
-                end_reason: _,
-            } => command_document(
-                &shell.presentation(include_alive),
-                &command,
-                &note,
-                command_id,
-            )
-            .replay(),
-        }
-    }
-}
+use super::{Attachment, CommandOutput, CommandView, Picture, RichText, ShellPresentation};
 #[must_use = "the returned text contains the line terminator"]
 pub(crate) fn line_terminated(mut text: String) -> String {
     if !text.ends_with('\n') {
@@ -50,12 +9,20 @@ pub(crate) fn line_terminated(mut text: String) -> String {
 pub(crate) fn tab_created_plain_text(tab_id: &str) -> String {
     element("TAB_ID", tab_id)
 }
-#[derive(Default)]
 pub(crate) struct Document {
     pub(crate) text: String,
-    pub(crate) images: Vec<Attachment>,
+    images: Vec<Attachment>,
 }
 impl Document {
+    pub(crate) const fn plain(text: String) -> Self {
+        Self {
+            text,
+            images: Vec::new(),
+        }
+    }
+    pub(crate) const fn has_images(&self) -> bool {
+        !self.images.is_empty()
+    }
     fn with_shell(shell: &ShellPresentation<'_>) -> Self {
         let mut text = String::with_capacity(512 + shell.cwd.len() + shell.title.len());
         let tag = open(&mut text, "SHELL");
@@ -67,10 +34,7 @@ impl Document {
         append_element(&mut text, "CWD", &shell.cwd);
         append_element(&mut text, "IDLE", boolean(shell.idle));
         close(&mut text, tag);
-        Self {
-            text,
-            images: Vec::new(),
-        }
+        Self::plain(text)
     }
     fn append(&mut self, tag: &str, stream: &RichText) {
         let offset = append_element(&mut self.text, tag, &stream.text);
@@ -81,18 +45,28 @@ impl Document {
                 .map(|item| item.in_document(&stream.text, offset)),
         );
     }
-    fn replay(self) -> String {
-        if self.images.is_empty() {
+    pub(crate) fn segments(&self) -> impl Iterator<Item = (&str, Option<&Picture>)> {
+        let mut start = 0;
+        self.images.iter().map(Some).chain([None]).map(move |item| {
+            let Some(image) = item else {
+                return (self.text.get(start..).unwrap(), None);
+            };
+            let before = self.text.get(start..image.offset).unwrap();
+            start = image.next_text_offset();
+            (before, Some(image.picture.as_ref()))
+        })
+    }
+    pub(super) fn replay(self) -> String {
+        if !self.has_images() {
             return self.text;
         }
-        let mut rendered = String::new();
-        let mut start = 0;
-        for item in self.images {
-            rendered.push_str(self.text.get(start..item.offset).unwrap());
-            item.picture.replay(&mut rendered);
-            start = item.next_text_offset();
+        let mut rendered = String::with_capacity(self.text.len());
+        for (text, image) in self.segments() {
+            rendered.push_str(text);
+            if let Some(picture) = image {
+                picture.replay(&mut rendered);
+            }
         }
-        rendered.push_str(self.text.get(start..).unwrap());
         rendered
     }
 }
@@ -185,7 +159,7 @@ fn append_element(text: &mut String, tag: &str, content: &str) -> usize {
     close(text, name);
     offset
 }
-fn element(tag: &str, content: &str) -> String {
+pub(super) fn element(tag: &str, content: &str) -> String {
     let mut text = String::new();
     append_element(&mut text, tag, content);
     text

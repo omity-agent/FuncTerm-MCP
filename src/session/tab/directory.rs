@@ -1,4 +1,4 @@
-use super::archive::{Archive, Position};
+use super::archive::{Archive, ArchivedTab, Position};
 use super::{BlockingExecutor, Tab, TabSnapshot};
 use crate::runtime::protocol::{
     CommandSnapshot, EndReason, KeyboardInput, RequestRejected, ViewResult,
@@ -8,25 +8,24 @@ use alloc::sync::Arc;
 use anyhow::Result;
 use core::time::Duration;
 use dashmap::DashMap;
-type RunningCommand = (Arc<Tab>, Arc<ManagedCommand>);
+type TabEntry = Entry<Arc<Tab>, ArchivedTab>;
+type CommandEntry = Entry<(Arc<Tab>, Arc<ManagedCommand>), Position>;
 #[derive(Clone)]
-enum Entry<T> {
+enum Entry<T, S> {
     Live(T),
-    Stored(Position),
+    Stored(S),
 }
 pub(crate) struct TabDirectory {
-    tabs: DashMap<String, Entry<Arc<Tab>>>,
-    commands: DashMap<String, Entry<RunningCommand>>,
+    tabs: DashMap<String, TabEntry>,
+    commands: DashMap<String, CommandEntry>,
     history: Arc<Archive>,
-    blocking: BlockingExecutor,
 }
 impl TabDirectory {
     pub(in crate::session) fn new(blocking: BlockingExecutor) -> Result<Self> {
         Ok(Self {
             tabs: DashMap::new(),
             commands: DashMap::new(),
-            history: Arc::new(Archive::new()?),
-            blocking,
+            history: Arc::new(Archive::new(blocking)?),
         })
     }
     pub(crate) async fn close(&self, tab_id: &str) -> Result<()> {
@@ -79,50 +78,47 @@ impl TabDirectory {
         if let Some(entry) = self.tab(id) {
             return match entry {
                 Entry::Live(tab) => tab.view(wait_timeout).await,
-                Entry::Stored(position) => {
-                    Ok(self.load::<TabSnapshot>(position).await?.into_view())
-                }
+                Entry::Stored(position) => Ok(self
+                    .history
+                    .read(move |archive| archive.load_tab(position))
+                    .await?
+                    .into_view()),
             };
         }
         let command = self.commands.get(id).map(|entry| entry.value().clone());
         match command {
             Some(Entry::Live((owner, managed))) => owner.command_view(&managed, wait_timeout).await,
             Some(Entry::Stored(position)) => {
-                let (tab_id, reason, snapshot): (String, EndReason, CommandSnapshot) =
-                    self.load(position).await?;
+                let (tab_id, reason, snapshot): (String, EndReason, CommandSnapshot) = self
+                    .history
+                    .read(move |archive| archive.load(position))
+                    .await?;
                 let shell = match self.require_tab(&tab_id)? {
                     Entry::Live(tab) => {
                         tab.with_operation(super::TabOperation::current_shell)
                             .await?
                     }
-                    Entry::Stored(closed) => self.load::<TabSnapshot>(closed).await?.shell,
+                    Entry::Stored(closed) => {
+                        self.history
+                            .read(move |archive| archive.load(closed.shell))
+                            .await?
+                    }
                 };
                 Ok(snapshot.into_view(shell, reason))
             }
             None => Err(RequestRejected::new(format!("unknown id {id}")).into()),
         }
     }
-    fn store<T>(
-        &self,
-        index: &DashMap<String, Entry<T>>,
-        id: &str,
-        record: &impl serde::Serialize,
-    ) {
-        match self.history.store(record) {
+    fn publish<T, S>(index: &DashMap<String, Entry<T, S>>, id: &str, stored: Result<S>) {
+        match stored {
             Ok(position) => {
                 index.insert(id.to_owned(), Entry::Stored(position));
             }
-            Err(error) => tracing::error!(%error,%id,"failed to archive session history"),
+            Err(error) => {
+                tracing::error!(%id, "failed to archive session history");
+                tracing::debug!(%error, %id, "session archive failure details");
+            }
         }
-    }
-    async fn load<T>(&self, position: Position) -> Result<T>
-    where
-        T: serde::de::DeserializeOwned + Send + 'static,
-    {
-        let archive = Arc::clone(&self.history);
-        self.blocking
-            .run(move |_permit| archive.load(position))
-            .await
     }
     pub(super) fn active_tabs(&self) -> Vec<Arc<Tab>> {
         self.tabs
@@ -142,7 +138,7 @@ impl TabDirectory {
             Entry::Stored(_) => Err(closed_tab(id).into()),
         }
     }
-    fn require_tab(&self, tab_id: &str) -> Result<Entry<Arc<Tab>>> {
+    fn require_tab(&self, tab_id: &str) -> Result<TabEntry> {
         self.tab(tab_id).ok_or_else(|| {
             RequestRejected::new(format!(
                 "Unknown Tab ID \"{tab_id}\", The ID does not exist, or the Tab has been reclaimed."
@@ -150,7 +146,7 @@ impl TabDirectory {
             .into()
         })
     }
-    fn tab(&self, id: &str) -> Option<Entry<Arc<Tab>>> {
+    fn tab(&self, id: &str) -> Option<TabEntry> {
         self.tabs.get(id).map(|entry| entry.value().clone())
     }
     fn next_id(&self, prefix: &str) -> String {
@@ -170,7 +166,11 @@ pub(super) fn closed_tab(id: &str) -> RequestRejected {
 impl Tab {
     pub(super) fn archive_tab(&self, snapshot: &TabSnapshot) {
         if let Some(directory) = self.directory.upgrade() {
-            directory.store(&directory.tabs, self.id(), snapshot);
+            TabDirectory::publish(
+                &directory.tabs,
+                self.id(),
+                directory.history.store_tab(snapshot),
+            );
         }
     }
     pub(in crate::session) fn archive_command(
@@ -182,7 +182,11 @@ impl Tab {
         if let Some(directory) = self.directory.upgrade()
             && directory.commands.contains_key(id)
         {
-            directory.store(&directory.commands, id, &(self.id(), reason, snapshot));
+            TabDirectory::publish(
+                &directory.commands,
+                id,
+                directory.history.store(&(self.id(), reason, snapshot)),
+            );
         }
     }
 }

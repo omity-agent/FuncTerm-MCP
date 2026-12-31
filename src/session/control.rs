@@ -17,7 +17,7 @@ pub(crate) struct Host {
     pub(crate) requests: tokio::sync::mpsc::Sender<HostedShutdown>,
 }
 pub(crate) struct HostedShutdown {
-    pub(crate) settled: Option<event_listener::EventListener>,
+    pub(crate) settled: Option<tokio_util::sync::CancellationToken>,
     pub(crate) restart: Option<crate::runtime::bridge::Restart>,
 }
 pub(super) struct Hub {
@@ -62,17 +62,12 @@ impl Hub {
     }
     async fn handle(&self, frame: u32, request: Request) -> Result<Reply> {
         if matches!(request, Request::Claim) {
-            loop {
-                let changed = self.changed.listen();
-                let claimed = self.state.lock().claim(frame)?;
-                if let Some(receipt) = claimed {
-                    return Ok(Reply {
-                        receipt: Some(receipt),
-                        boundary: String::new(),
-                    });
-                }
-                changed.await;
-            }
+            let receipt =
+                crate::runtime::wait_for(&self.changed, || self.state.lock().claim(frame)).await?;
+            return Ok(Reply {
+                receipt: Some(receipt),
+                boundary: String::new(),
+            });
         }
         let boundary = self.state.lock().apply(frame, request)?;
         self.changed.notify(usize::MAX);

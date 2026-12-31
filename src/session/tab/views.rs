@@ -14,7 +14,7 @@ impl Tab {
             return self.snapshot_view();
         };
         if let Some(command) = busy {
-            command.wait(wait_timeout).await?;
+            command.wait(wait_timeout).await;
         } else if !wait_timeout.is_zero() {
             let deadline = tokio::time::Instant::now()
                 .checked_add(wait_timeout)
@@ -33,7 +33,7 @@ impl Tab {
         command: &Arc<ManagedCommand>,
         wait_timeout: Duration,
     ) -> Result<ViewResult> {
-        command.wait(wait_timeout).await?;
+        command.wait(wait_timeout).await;
         let managed = Arc::clone(command);
         self.with_operation(move |tab| {
             let shell = tab.current_shell()?;
@@ -68,10 +68,10 @@ impl CommandSnapshot {
         }
     }
 }
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone)]
 pub(super) struct TabSnapshot {
     pub(super) shell: ShellView,
-    screen: RichText,
+    pub(super) screen: RichText,
 }
 impl ShellSession {
     fn shell_view(&self) -> Result<ShellView> {

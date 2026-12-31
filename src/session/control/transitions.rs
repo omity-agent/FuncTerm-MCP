@@ -101,7 +101,7 @@ impl super::Hub {
                 .foreground
                 .as_ref()
                 .filter(|slot| matches!(slot.phase, Phase::Claimed))
-                .map(|slot| slot.command.settled.listen())
+                .map(|slot| slot.command.settled.clone())
         };
         let permit = self
             .host

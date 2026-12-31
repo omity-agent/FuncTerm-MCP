@@ -61,10 +61,7 @@ pub(super) fn present(payload: Payload) -> Result<EntryOutput> {
     let (view, include_alive, id) = match payload {
         Payload::TabCreated { tab_id } => {
             return tool_result(
-                Document {
-                    text: tab_created_plain_text(&tab_id),
-                    images: Vec::new(),
-                },
+                Document::plain(tab_created_plain_text(&tab_id)),
                 NewTabOutput { tab_id: &tab_id },
             );
         }

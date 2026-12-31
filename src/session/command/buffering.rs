@@ -1,7 +1,7 @@
 use crate::runtime::protocol::{CommandOutput, OutputTokenizer, RichText};
 use crate::session::command::records::CommandRecord;
 use crate::terminal::{Sources, StreamDecoder};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
@@ -61,23 +61,11 @@ impl StreamOutput {
         if self.finished {
             return Ok(());
         }
-        let bytes = self.read_appended(path)?;
-        if bytes.is_empty() && !finished {
-            return Ok(());
-        }
-        let previous = self.visible.text.len();
-        self.parser.append(&bytes, finished, &mut self.visible);
-        self.finished = finished;
-        if self.visible.text.len() != previous {
-            self.tokens = tokenizer.count(&self.visible.text);
-        }
-        Ok(())
-    }
-    fn read_appended(&mut self, path: &Path) -> Result<Vec<u8>> {
         let mut file = match File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.offset == 0 => {
-                return Ok(Vec::new());
+                self.finished = finished;
+                return Ok(());
             }
             Err(error) => return Err(error.into()),
         };
@@ -85,20 +73,40 @@ impl StreamOutput {
         let available = end
             .checked_sub(self.offset)
             .context("captured output was truncated")?;
-        if available == 0 {
-            return Ok(Vec::new());
+        if available == 0 && !finished {
+            return Ok(());
         }
-        if self.offset != 0 {
+        if available > 0 && self.offset != 0 {
             file.seek(SeekFrom::Start(self.offset))?;
         }
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(usize::try_from(available)?)?;
-        file.take(available).read_to_end(&mut bytes)?;
-        ensure!(
-            u64::try_from(bytes.len())? == available,
-            "captured output changed while being read"
-        );
-        self.offset = end;
-        Ok(bytes)
+        let previous = self.visible.text.len();
+        let mut text = String::from(core::mem::take(&mut self.visible.text));
+        let read = self.read_appended(file, available, &mut text);
+        if finished && read.is_ok() {
+            self.parser
+                .append(&[], true, &mut text, &mut self.visible.images);
+            self.finished = true;
+        }
+        if text.len() != previous {
+            self.tokens = tokenizer.count(&text);
+        }
+        self.visible.text = text.into();
+        read
+    }
+    fn read_appended(&mut self, mut file: File, available: u64, text: &mut String) -> Result<()> {
+        const CHUNK: usize = 64 * 1024;
+        let mut remaining = usize::try_from(available)?;
+        let mut buffer = vec![0; remaining.min(CHUNK)];
+        while remaining > 0 {
+            let length = remaining.min(CHUNK);
+            let (bytes, _) = buffer.split_at_mut(length);
+            file.read_exact(bytes)
+                .context("captured output changed while being read")?;
+            self.parser
+                .append(bytes, false, text, &mut self.visible.images);
+            self.offset += u64::try_from(length)?;
+            remaining -= length;
+        }
+        Ok(())
     }
 }

@@ -126,3 +126,19 @@ fn mcp_running_command_recounts_new_output_and_can_resume_from_a_token_offset() 
     );
     assert_field(command_result(&resumed), "/total_output_tokens", total);
 }
+#[test]
+fn separated_capture_preserves_split_unicode_and_control_sequences_on_both_streams() {
+    let mut session = McpSession::new();
+    let tab = session.python_tab();
+    let source = r"import sys
+prefix = b'x ' * 0x7fff
+_ = sys.stdout.buffer.write(prefix + b'\xf0\x9f\x9a\x80tail\xe4\xb8')
+_ = sys.stderr.buffer.write(prefix + b'\x1b[34mblue\x1b[0m')";
+    let response = session.execute(&tab, source, true, 10.0);
+    let command = command_result(&response);
+    assert_field(command, "/finished", true);
+    assert_field(command, "/exit_code", 0_i32);
+    let prefix = "x ".repeat(0x7fff);
+    assert_eq!(text(command, "/stdout"), format!("{prefix}🚀tail\u{fffd}"));
+    assert_eq!(text(command, "/stderr"), format!("{prefix}blue"));
+}
