@@ -25,16 +25,16 @@ fn cli_tabs_default_to_normal_and_require_daemon_permission_for_elevation() {
         directory.to_str().unwrap(),
         "--elevated",
     ]);
+    let elevated = parse_tab_created(&output);
     if daemon_privileged() {
-        assert!(output.status.success(), "{output:?}");
-        let elevated = parse_tab_created(&output);
         assert_tab_permission(&elevated, true);
         assert!(run_cli(&["close", "--tab-id", &elevated]).status.success());
     } else {
-        assert!(!output.status.success(), "{output:?}");
+        let rejected = run(&elevated, QUERY, 0.0);
+        assert!(!rejected.status.success(), "{rejected:?}");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("requires the Daemon"),
-            "{output:?}"
+            String::from_utf8_lossy(&rejected.stderr).contains("requires the Daemon"),
+            "{rejected:?}"
         );
     }
 }

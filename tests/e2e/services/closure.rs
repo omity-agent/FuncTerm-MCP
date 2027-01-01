@@ -61,7 +61,6 @@ fn idle_shell_exit_reclaims_workspace_and_retains_history() {
     let _guard = locked_with_env(&[]);
     let cwd = temp_root();
     let tab = create_tab(&cwd, "python");
-    let workspace = tab_directory(&tab);
     let armed = run(
         &tab,
         "import os, threading, time
@@ -76,6 +75,7 @@ print('EXIT_ARMED')",
     let command_id = parse_command_id(&armed);
     let result = wait_for_completion(&armed);
     assert_eq!(result.exit_code, Some(0_i32), "{result:?}");
+    let workspace = tab_directory(&tab);
     fs_err::write(cwd.join("exit-now"), "").unwrap();
     wait_for_removal(&workspace);
     let closed = tab_view(&tab);
@@ -108,6 +108,7 @@ fn failed_startup_removes_its_runtime_directory() {
     let guard = locked_with_env(&[("FUNCTERM_SHELL_LOAD_PROFILE", "true")]);
     let root = temp_root();
     let tab = create_tab(&root, "python");
+    assert!(tab_view(&tab).alive);
     let workspace = tab_directory(&tab);
     let tabs = workspace.parent().unwrap();
     let before = fs_err::read_dir(tabs).unwrap().count();
@@ -118,7 +119,7 @@ fn failed_startup_removes_its_runtime_directory() {
         "PYTHONSTARTUP".to_owned(),
         startup.to_str().unwrap().to_owned(),
     ));
-    let failed = run_cli_with_env(
+    let created = run_cli_with_env(
         &[
             "new-tab",
             "--starting-shell",
@@ -128,7 +129,14 @@ fn failed_startup_removes_its_runtime_directory() {
         ],
         &environment,
     );
-    assert!(!failed.status.success(), "{failed:?}");
+    let id = crate::support::parse_tab_created(&created);
+    for failed in [
+        run(&id, "print('unreachable')", 0.0),
+        run_cli(&["view", &id]),
+    ] {
+        assert!(!failed.status.success(), "{failed:?}");
+        assert!(!String::from_utf8_lossy(&failed.stderr).contains("unknown id"));
+    }
     assert_eq!(fs_err::read_dir(tabs).unwrap().count(), before);
     assert!(tab_view(&tab).alive);
 }

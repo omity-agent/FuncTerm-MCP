@@ -30,7 +30,7 @@ impl Dispatcher {
                 Payload::TabClosed { tab_id }
             }
             Request::NewTab(spec) => Payload::TabCreated {
-                tab_id: manager.new_tab(spec).await?,
+                tab_id: manager.new_tab(spec)?,
             },
             Request::ManualWrite {
                 tab_id,

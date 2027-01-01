@@ -1,5 +1,6 @@
 mod archive;
 mod directory;
+mod registration;
 mod shutdown;
 mod views;
 use self::views::TabSnapshot;

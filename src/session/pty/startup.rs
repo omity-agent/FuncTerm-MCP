@@ -11,7 +11,6 @@ pub(in crate::session) struct PendingShell {
     pub(super) master: Option<Box<dyn MasterPty + Send>>,
     pub(super) session: ShellSession,
     pub(super) exited: CancellationToken,
-    pub(super) stopping: CancellationToken,
     pub(super) executable: String,
     pub(super) shell: &'static str,
     pub(super) shim_dir: PathBuf,
@@ -21,18 +20,27 @@ pub(in crate::session) struct PendingShell {
     pub(super) created: Duration,
 }
 impl PendingShell {
-    pub(in crate::session) async fn ready(self) -> Result<Arc<ShellSession>> {
+    pub(in crate::session) async fn ready(
+        self,
+        stopping: &CancellationToken,
+    ) -> Result<Arc<ShellSession>> {
         let hub = self.session.hub();
         let timeout = self.session.command_start_timeout;
         let published = tokio::select! {
             biased;
-            () = self.stopping.cancelled() => Ok(false),
+            () = stopping.cancelled() => Ok(false),
             () = self.exited.cancelled() => Ok(false),
             result = wait_until(&hub.changed, timeout, || Ok(hub.ready())) => result,
         };
-        time_consumption::blocking(move || self.finish(published)).await
+        let cancelled = stopping.clone();
+        time_consumption::blocking(move || self.finish(published, &cancelled)).await
     }
-    fn finish(self, published: Result<bool>) -> Result<Arc<ShellSession>> {
+    fn finish(
+        self,
+        published: Result<bool>,
+        stopping: &CancellationToken,
+    ) -> Result<Arc<ShellSession>> {
+        ensure!(!stopping.is_cancelled(), "Tab startup cancelled");
         self.verify(published?)
             .with_context(|| format!("failed to initialize {} at {}", self.shell, self.executable))
             .inspect_err(|_error| tracing::debug!(shim_dir = %self.shim_dir.display(), "shell initialization failed"))?;
@@ -55,7 +63,6 @@ impl PendingShell {
         Ok(Arc::new(self.session))
     }
     fn verify(&self, published: bool) -> Result<()> {
-        ensure!(!self.stopping.is_cancelled(), "daemon is shutting down");
         let screen = &self.session.screen;
         if let Some(status) = self.session.exit_code()? {
             bail!(

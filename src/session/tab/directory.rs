@@ -1,4 +1,5 @@
 use super::archive::{Archive, ArchivedTab, Position};
+use super::registration::{Registration, TabHandle};
 use super::{BlockingExecutor, Tab, TabSnapshot};
 use crate::runtime::protocol::{
     CommandSnapshot, EndReason, KeyboardInput, RequestRejected, ViewResult,
@@ -8,7 +9,8 @@ use alloc::sync::Arc;
 use anyhow::Result;
 use core::time::Duration;
 use dashmap::DashMap;
-type TabEntry = Entry<Arc<Tab>, ArchivedTab>;
+use tokio_util::sync::CancellationToken;
+type TabEntry = Entry<TabHandle, ArchivedTab>;
 type CommandEntry = Entry<(Arc<Tab>, Arc<ManagedCommand>), Position>;
 #[derive(Clone)]
 enum Entry<T, S> {
@@ -34,8 +36,18 @@ impl TabDirectory {
             Entry::Stored(_) => Ok(()),
         }
     }
-    pub(in crate::session) fn insert(&self, tab: Arc<Tab>) {
-        self.tabs.insert(tab.id().to_owned(), Entry::Live(tab));
+    pub(in crate::session) fn reserve(
+        &self,
+        stopping: CancellationToken,
+    ) -> (String, Registration) {
+        loop {
+            let id = format!("tab-{}", crate::foundation::contract::random_suffix());
+            if let dashmap::mapref::entry::Entry::Vacant(slot) = self.tabs.entry(id.clone()) {
+                let (registration, handle) = Registration::new(stopping);
+                slot.insert(Entry::Live(handle));
+                return (id, registration);
+            }
+        }
     }
     pub(crate) async fn manual_write(
         &self,
@@ -43,7 +55,8 @@ impl TabDirectory {
         input: KeyboardInput,
         wait_timeout: Duration,
     ) -> Result<ViewResult> {
-        self.live_tab(tab_id)?
+        self.live_tab(tab_id)
+            .await?
             .manual_write(input, wait_timeout)
             .await
     }
@@ -54,8 +67,8 @@ impl TabDirectory {
         separate_output: bool,
         wait_timeout: Duration,
     ) -> Result<(String, ViewResult)> {
-        let tab = self.live_tab(tab_id)?;
-        let command_id = self.next_id("command-");
+        let tab = self.live_tab(tab_id).await?;
+        let command_id = self.next_command_id();
         let directory = Arc::clone(self);
         let managed = tab
             .with_operation(move |owner| {
@@ -77,7 +90,7 @@ impl TabDirectory {
     ) -> Result<ViewResult> {
         if let Some(entry) = self.tab(id) {
             return match entry {
-                Entry::Live(tab) => tab.view(wait_timeout).await,
+                Entry::Live(handle) => handle.ready(id).await?.view(wait_timeout).await,
                 Entry::Stored(position) => Ok(self
                     .history
                     .read(move |archive| archive.load_tab(position))
@@ -95,7 +108,9 @@ impl TabDirectory {
                     .await?;
                 let shell = match self.require_tab(&tab_id)? {
                     Entry::Live(tab) => {
-                        tab.with_operation(super::TabOperation::current_shell)
+                        tab.ready(&tab_id)
+                            .await?
+                            .with_operation(super::TabOperation::current_shell)
                             .await?
                     }
                     Entry::Stored(closed) => {
@@ -124,17 +139,14 @@ impl TabDirectory {
         self.tabs
             .iter()
             .filter_map(|entry| match entry.value().clone() {
-                Entry::Live(tab) if tab.has_session() => Some(tab),
-                Entry::Live(_) | Entry::Stored(_) => None,
+                Entry::Live(handle) => handle.active(),
+                Entry::Stored(_) => None,
             })
             .collect()
     }
-    pub(in crate::session) fn next_tab_id(&self) -> String {
-        self.next_id("tab-")
-    }
-    fn live_tab(&self, id: &str) -> Result<Arc<Tab>> {
+    async fn live_tab(&self, id: &str) -> Result<Arc<Tab>> {
         match self.require_tab(id)? {
-            Entry::Live(tab) => Ok(tab),
+            Entry::Live(handle) => handle.ready(id).await,
             Entry::Stored(_) => Err(closed_tab(id).into()),
         }
     }
@@ -149,10 +161,10 @@ impl TabDirectory {
     fn tab(&self, id: &str) -> Option<TabEntry> {
         self.tabs.get(id).map(|entry| entry.value().clone())
     }
-    fn next_id(&self, prefix: &str) -> String {
+    fn next_command_id(&self) -> String {
         loop {
-            let id = format!("{prefix}{}", crate::foundation::contract::random_suffix());
-            if !self.tabs.contains_key(&id) && !self.commands.contains_key(&id) {
+            let id = format!("command-{}", crate::foundation::contract::random_suffix());
+            if !self.commands.contains_key(&id) {
                 return id;
             }
         }

@@ -40,7 +40,19 @@ pub(super) fn combine(
             document.text.push('\n');
         }
         if document.has_images() {
-            for (text, image) in document.segments() {
+            for (part, (mut text, image)) in document.segments().enumerate() {
+                if part > 0 {
+                    text = text
+                        .strip_prefix("\r\n")
+                        .or_else(|| text.strip_prefix('\n'))
+                        .unwrap_or(text);
+                }
+                if image.is_some() {
+                    text = text
+                        .strip_suffix("\r\n")
+                        .or_else(|| text.strip_suffix('\n'))
+                        .unwrap_or(text);
+                }
                 if !text.is_empty() {
                     content.push(ContentBlock::text(text));
                 }

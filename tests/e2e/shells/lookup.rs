@@ -96,6 +96,7 @@ fn executable_probe_command(shell: &str, isolated: bool) -> String {
 #[test]
 fn bash_startup_recovers_missing_shims() {
     let (_guard, first) = crate::support::session(crate::support::SHELL);
+    assert!(crate::support::tab_view(&first).alive);
     let root = crate::support::tab_directory(&first);
     let directory = root.ancestors().nth(2).unwrap().join("shims/normal");
     let close = |tab: &str| {

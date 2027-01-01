@@ -36,7 +36,20 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
         .iter()
         .collect_tuple()
         .unwrap_or_else(|| panic!("unexpected batch: {creation}"));
-    assert!(invalid.get("error").is_some(), "{creation}");
+    let failed_tab = text(invalid, "/result/tab_id");
+    for response in [
+        session.view(&[(failed_tab, 1)], 0.0),
+        session.execute(failed_tab, "echo NEVER", true, 0.0),
+        session.call(
+            "manual_write",
+            json!({"inputs":[{"tab_id": failed_tab, "text":"x"}], "wait_timeout":0_u64}),
+        ),
+    ] {
+        assert!(
+            text(entries(&response).first().unwrap(), "/error").contains("starting_directory"),
+            "{response}"
+        );
+    }
     let tab = text(valid, "/result/tab_id");
     let duplicate = json!({"tab_id": tab, "command": "echo UNEXPECTED > rejected.txt"});
     let batches = [

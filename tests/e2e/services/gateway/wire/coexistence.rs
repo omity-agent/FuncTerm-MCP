@@ -56,24 +56,33 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
                 assert!(response.get("error").is_none(), "{response}");
             }
         }
-        for (name, params, code) in [
-            ("missing_tool", json!({}), -32_602_i32),
-            (
-                "new_tab",
-                json!({"tabs": [{"starting_shell": "zsh"}]}),
-                -32_603_i32,
-            ),
+        for response in [
+            http.call("missing_tool", json!({})),
+            stdio.call("missing_tool", json!({})),
         ] {
-            for response in [http.call(name, params.clone()), stdio.call(name, params)] {
-                assert_field(&response, "/error/code", code);
+            assert_field(&response, "/error/code", -32_602_i32);
+            assert!(response.get("result").is_none(), "{response}");
+        }
+        let unavailable = json!({"tabs": [{"starting_shell": "zsh"}]});
+        for accepted in [
+            http.call("new_tab", unavailable.clone()),
+            stdio.call("new_tab", unavailable),
+        ] {
+            let failed = text(super::result(&accepted), "/tab_id");
+            for response in [
+                http.call(
+                    "view",
+                    json!({"queries": [{"id":failed}], "wait_timeout": 0_u64}),
+                ),
+                stdio.execute(failed, "echo UNUSED", true, 0.0),
+            ] {
+                assert_field(&response, "/error/code", -32_603_i32);
                 assert!(response.get("result").is_none(), "{response}");
-                if code == -32_603_i32 {
-                    assert_field(
-                        &response,
-                        "/error/message",
-                        "FuncTerm could not complete the tool call",
-                    );
-                }
+                assert_field(
+                    &response,
+                    "/error/message",
+                    "FuncTerm could not complete the tool call",
+                );
             }
         }
         drop(stdio);

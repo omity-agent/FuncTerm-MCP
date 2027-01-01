@@ -20,7 +20,6 @@ use parking_lot::Mutex;
 pub(in crate::session) struct ShellLauncher {
     settings: Settings,
     host: Arc<crate::session::Host>,
-    stopping: tokio_util::sync::CancellationToken,
     generation_root: std::path::PathBuf,
     shim_dir: std::path::PathBuf,
     normal: shims::Installation,
@@ -41,7 +40,6 @@ impl ShellLauncher {
         Ok(Self {
             settings,
             host,
-            stopping: tokio_util::sync::CancellationToken::new(),
             generation_root,
             shim_dir,
             normal: shims::Installation::default(),
@@ -49,20 +47,18 @@ impl ShellLauncher {
             runtime_root: root,
         })
     }
-    pub(in crate::session) fn cancel_startup(&self) {
-        self.stopping.cancel();
-    }
     pub(in crate::session) fn cleanup(&self) -> Result<()> {
         workspace::clear_service_runtime(&self.runtime_root, &self.settings.daemon.service_name)
     }
     pub(in crate::session) fn launch(&self, tab_id: &str, spec: TabSpec) -> Result<PendingShell> {
         let TabSpec {
-            starting_directory,
+            starting_directory: requested_directory,
             starting_shell,
             load_profile,
             elevated,
             environment: client_environment,
         } = spec;
+        let starting_directory = requested_directory.resolve(&client_environment)?;
         let launch = std::time::Instant::now();
         let startup_timeout =
             Duration::try_from_secs_f64(self.settings.shell.startup_timeout_seconds)
@@ -171,7 +167,6 @@ impl ShellLauncher {
             master: spawned.master,
             session,
             exited,
-            stopping: self.stopping.clone(),
             executable,
             shell: starting_shell.canonical_name(),
             shim_dir,

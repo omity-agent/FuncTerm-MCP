@@ -1,11 +1,11 @@
 use crate::shell::ShellChoice;
 use alloc::sync::Arc;
 mod media;
+use crate::foundation::filesystem::StartingDirectory;
 use core::num::NonZeroUsize;
 use core::time::Duration;
 pub(crate) use media::{Attachment, Picture, Protocol, Raster, RichText};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 pub(crate) mod format;
 mod presentation;
 pub(crate) mod time_consumption;
@@ -131,7 +131,7 @@ pub(crate) enum ViewResult {
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct TabSpec {
-    pub(crate) starting_directory: PathBuf,
+    pub(crate) starting_directory: StartingDirectory,
     pub(crate) starting_shell: ShellChoice,
     pub(crate) load_profile: bool,
     pub(crate) elevated: bool,
@@ -145,7 +145,7 @@ impl Request {
         load_profile: bool,
         elevated: bool,
     ) -> anyhow::Result<Self> {
-        let starting_directory = environment.starting_directory(directory)?;
+        let starting_directory = StartingDirectory::capture(directory)?;
         Ok(Self::NewTab(TabSpec {
             starting_directory,
             starting_shell,

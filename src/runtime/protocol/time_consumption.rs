@@ -165,14 +165,3 @@ where
     let output = collector.poll_future(future).await?;
     Ok((output, Some(collector.snapshot())))
 }
-pub(crate) fn inherit<T>(
-    future: impl Future<Output = Result<T>>,
-) -> impl Future<Output = Result<T>> {
-    let collector = current();
-    async move {
-        match collector {
-            Some(active) => active.poll_future(future).await?,
-            None => future.await,
-        }
-    }
-}

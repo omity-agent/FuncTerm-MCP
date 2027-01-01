@@ -3,25 +3,24 @@ mod control;
 mod pty;
 mod tab;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{
-    OutputTokenizer, RequestRejected, TabSpec, ViewResult, time_consumption,
-};
+use crate::runtime::protocol::{OutputTokenizer, TabSpec, ViewResult, time_consumption};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 pub(crate) use control::{Host, HostedShutdown};
 use core::num::NonZeroUsize;
 use core::time::Duration;
-use std::path::Path;
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 pub(crate) struct Manager {
     launcher: pty::ShellLauncher,
     pub(crate) tabs: Arc<tab::TabDirectory>,
     blocking: BlockingExecutor,
     tokenizer: Arc<OutputTokenizer>,
+    stopping: CancellationToken,
     startups: TaskTracker,
-    launch_slots: Arc<Semaphore>,
+    launch_slots: Semaphore,
     supervisors: TaskTracker,
     shutdown_timeout: core::time::Duration,
 }
@@ -30,12 +29,13 @@ impl Manager {
         let blocking = BlockingExecutor::new(settings.daemon.blocking_concurrency);
         let tokenizer = Arc::new(OutputTokenizer::new(&settings.output.token_encoding)?);
         let shutdown_timeout = settings.daemon.shutdown_timeout()?;
-        let launch_slots = Arc::new(Semaphore::new(settings.daemon.blocking_concurrency));
+        let launch_slots = Semaphore::new(settings.daemon.blocking_concurrency);
         Ok(Self {
             launcher: pty::ShellLauncher::new(settings, host)?,
             tabs: Arc::new(tab::TabDirectory::new(blocking.clone())?),
             blocking,
             tokenizer,
+            stopping: CancellationToken::new(),
             startups: TaskTracker::new(),
             launch_slots,
             supervisors: TaskTracker::new(),
@@ -46,7 +46,7 @@ impl Manager {
         tracing::debug!("waiting for in-flight tab creation before shutdown");
         self.launch_slots.close();
         self.startups.close();
-        self.launcher.cancel_startup();
+        self.stopping.cancel();
         self.startups.wait().await;
         tracing::debug!("closing daemon tabs");
         let closed = self.tabs.close_all().await;
@@ -78,68 +78,50 @@ impl Manager {
             .run(move |_permit| tokenizer.start_at(view, start_token))
             .await
     }
-    pub(crate) async fn new_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
-        let slot = Arc::clone(&self.launch_slots)
-            .acquire_owned()
-            .await
-            .context("daemon is shutting down")?;
+    pub(crate) fn new_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
+        ensure!(!self.startups.is_closed(), "daemon is shutting down");
+        let stopping = self.stopping.child_token();
+        let (id, registration) = self.tabs.reserve(stopping.clone());
+        let tab_id = id.clone();
         let manager = Arc::clone(self);
-        self.startups
-            .spawn(time_consumption::inherit(async move {
-                let _slot = slot;
-                manager.launch_tab(spec).await
-            }))
-            .await
-            .context("Tab startup task failed")?
+        self.startups.spawn(async move {
+            let result = manager.launch_tab(&tab_id, spec, &stopping).await;
+            registration.complete(&tab_id, result, stopping.is_cancelled());
+        });
+        Ok(id)
     }
-    async fn launch_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
+    async fn launch_tab(
+        self: &Arc<Self>,
+        id: &str,
+        spec: TabSpec,
+        stopping: &CancellationToken,
+    ) -> Result<Arc<tab::Tab>> {
+        let _slot = tokio::select! {
+            biased;
+            () = stopping.cancelled() => anyhow::bail!("Tab startup cancelled"),
+            slot = self.launch_slots.acquire() => slot.context("daemon is shutting down")?,
+        };
         let manager = Arc::clone(self);
-        let (tab_id, pending) = time_consumption::blocking(move || {
-            ensure!(!manager.startups.is_closed(), "daemon is shutting down");
-            validate_directory(&spec.starting_directory)?;
-            let id = manager.tabs.next_tab_id();
-            let startup = manager.launcher.launch(&id, spec)?;
-            Ok((id, startup))
+        let tab_id = id.to_owned();
+        let cancelled = stopping.clone();
+        let pending = time_consumption::blocking(move || {
+            ensure!(!cancelled.is_cancelled(), "Tab startup cancelled");
+            manager.launcher.launch(&tab_id, spec)
         })
         .await?;
-        let session = pending.ready().await?;
+        let session = pending.ready(stopping).await?;
         let terminal = session.terminal();
         let tab = Arc::new(tab::Tab::new(
-            tab_id.clone(),
+            id.to_owned(),
             Arc::downgrade(&self.tabs),
             session,
             self.blocking.clone(),
             Arc::clone(&self.tokenizer),
             self.supervisors.clone(),
         ));
-        self.tabs.insert(Arc::clone(&tab));
         tab.supervise_lifetime(terminal);
-        Ok(tab_id)
+        Ok(tab)
     }
-}
-fn validate_directory(starting_directory: &Path) -> Result<()> {
-    match starting_directory.metadata() {
-        Ok(metadata) if metadata.is_dir() => {}
-        Ok(_) => return Err(invalid_directory(starting_directory).into()),
-        Err(error)
-            if matches!(
-                error.kind(),
-                std::io::ErrorKind::NotFound
-                    | std::io::ErrorKind::NotADirectory
-                    | std::io::ErrorKind::InvalidInput
-            ) =>
-        {
-            return Err(invalid_directory(starting_directory).into());
-        }
-        Err(error) => return Err(error).context("failed to inspect starting_directory"),
-    }
-    Ok(())
-}
-fn invalid_directory(path: &Path) -> RequestRejected {
-    RequestRejected::new(format!(
-        "starting_directory does not exist or is not a directory: {}",
-        path.display()
-    ))
 }
 #[derive(Clone)]
 struct BlockingExecutor {

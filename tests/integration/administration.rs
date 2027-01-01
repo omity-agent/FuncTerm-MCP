@@ -125,8 +125,8 @@ fn pending_profile_allows_other_tabs_to_run_and_is_cancelled_on_stop() {
         "PYTHONSTARTUP".to_owned(),
         startup.to_str().unwrap().to_owned(),
     ));
-    let pending = thread::spawn(move || {
-        run_cli_with_env(
+    let launch = || {
+        let created = run_cli_with_env(
             &[
                 "new-tab",
                 "--starting-shell",
@@ -135,21 +135,35 @@ fn pending_profile_allows_other_tabs_to_run_and_is_cancelled_on_stop() {
                 root.to_str().unwrap(),
             ],
             &env,
-        )
-    });
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !started.try_exists().unwrap() {
-        assert!(
-            !pending.is_finished() && std::time::Instant::now() < deadline,
-            "profile did not start"
         );
-        thread::sleep(Duration::from_millis(20));
-    }
+        let id = crate::support::parse_tab_created(&created);
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while !started.try_exists().unwrap() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "profile did not start"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        fs_err::remove_file(&started).unwrap();
+        id
+    };
+    let pending = launch();
+    let client = guard.env();
+    let target = pending.clone();
+    let viewing = thread::spawn(move || run_cli_with_env(&["view", &target], &client));
     parse_command_result(&run(&existing, "echo STILL_RESPONSIVE", 5.0))
         .assert_output(0, "STILL_RESPONSIVE");
-    assert!(!pending.is_finished());
+    assert!(!viewing.is_finished());
+    assert!(run_cli(&["close", "--tab-id", &pending]).status.success());
+    let cancelled = viewing.join().unwrap();
+    assert!(
+        String::from_utf8_lossy(&cancelled.stderr).contains("closed before startup"),
+        "{cancelled:?}"
+    );
+    let next = launch();
+    assert_ne!(pending, next);
     let stopping = std::time::Instant::now();
     assert_lifecycle("stop", "stopped");
     assert!(stopping.elapsed() < Duration::from_secs(20));
-    assert!(!pending.join().unwrap().status.success());
 }
