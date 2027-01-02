@@ -35,7 +35,7 @@ test("stops dispatch on a send timeout and persists the partial report", async (
         sends++;
         return Effect.fail(new BenchmarkFailure("commandTimeout", "injected"));
       }
-      return Effect.succeed({ tab_id: "tab-only" });
+      return Effect.succeed({ id: "tab-only", type: "Bash" });
     });
   const plan = await Effect.runPromise(createPlan(settings));
   const result = await Effect.runPromiseExit(

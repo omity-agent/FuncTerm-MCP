@@ -100,7 +100,7 @@ impl ShellChoice {
             Self::Python => python::interactive_arguments(arguments),
         }
     }
-    pub(crate) fn from_shim_name(value: &str) -> Option<Self> {
+    pub(crate) fn from_executable_name(value: &str) -> Option<Self> {
         Self::all().iter().copied().find(|choice| {
             choice
                 .shim_executable_names()

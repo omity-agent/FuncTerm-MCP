@@ -64,7 +64,9 @@ pub(crate) fn assert_powershell_primary_prompt(view: &TabView) {
     );
 }
 pub(crate) fn parse_tab_created(output: &Output) -> String {
-    element(checked_stdout(output), "TAB_ID")
+    let tab = element(checked_stdout(output), "TAB");
+    assert_ne!(element(&tab, "TYPE"), "");
+    element(&tab, "ID")
 }
 fn checked_stdout(output: &Output) -> &str {
     assert!(

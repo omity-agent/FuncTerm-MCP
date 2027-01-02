@@ -1,7 +1,7 @@
 use super::collection::EntryResult;
 use crate::runtime::protocol::{
     CommandPresentation, EndReason, Payload, RuntimeFailure, ShellPresentation, ViewResult,
-    format::{Document, command_document, tab_created_plain_text, tab_document},
+    format::{Document, command_document, tab_document},
 };
 use anyhow::{Result, bail, ensure};
 use rmcp::serde_json::Value;
@@ -31,10 +31,6 @@ pub(super) fn internal_error(source: impl Into<anyhow::Error>) -> rmcp::ErrorDat
     rmcp::ErrorData::internal_error(fault.to_string(), None)
 }
 #[derive(Debug, Serialize, schemars::JsonSchema)]
-pub(super) struct NewTabOutput<'payload> {
-    pub(super) tab_id: &'payload str,
-}
-#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(super) struct ManualWriteOutput<'payload> {
     pub(super) shell: ShellPresentation<'payload>,
     pub(super) screen: &'payload str,
@@ -61,16 +57,14 @@ pub(super) struct EntryOutput {
 }
 pub(super) fn present(payload: Payload) -> Result<EntryOutput> {
     let (view, include_alive, id) = match payload {
-        Payload::TabCreated { tab_id } => {
-            return tool_result(
-                Document::plain(tab_created_plain_text(&tab_id)),
-                NewTabOutput { tab_id: &tab_id },
-            );
-        }
         Payload::KeyboardWritten { view } => (view, false, None),
         Payload::CommandAccepted { command_id, view } => (view, false, Some(command_id)),
         Payload::View(view) => (view, true, None),
-        Payload::Pong { http_address: _ }
+        Payload::TabCreated {
+            tab_id: _,
+            shell_type: _,
+        }
+        | Payload::Pong { http_address: _ }
         | Payload::ShutdownComplete
         | Payload::TabClosed { tab_id: _ } => {
             bail!("unexpected daemon response for MCP tool")

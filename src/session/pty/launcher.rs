@@ -4,14 +4,11 @@ use super::{
     spawn_builder,
     startup::PendingShell,
 };
-use crate::foundation::config::Settings;
-use crate::foundation::privileges::ShellIdentity;
-use crate::foundation::workspace;
-use crate::runtime::protocol::EnvironmentSnapshot;
-use crate::runtime::protocol::TabSpec;
+use crate::foundation::{config::Settings, privileges::ShellIdentity, workspace};
+use crate::runtime::protocol::{EnvironmentSnapshot, RuntimeFailure, TabSpec};
 use crate::session::control::Control;
 use crate::shell::frame::ShellFrame;
-use crate::shell::shims;
+use crate::shell::{ShellChoice, shims};
 use crate::terminal::{self, Terminal};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
@@ -50,10 +47,30 @@ impl ShellLauncher {
     pub(in crate::session) fn cleanup(&self) -> Result<()> {
         workspace::clear_service_runtime(&self.runtime_root, &self.settings.daemon.service_name)
     }
-    pub(in crate::session) fn launch(&self, tab_id: &str, spec: TabSpec) -> Result<PendingShell> {
+    pub(in crate::session) fn default_shell(
+        &self,
+        spec: &TabSpec,
+    ) -> Result<(ShellChoice, ShellIdentity)> {
+        let identity = ShellIdentity::resolve(spec.elevated, &self.settings)?;
+        let choice = ShellChoice::device_default(
+            #[cfg(windows)]
+            &spec.environment,
+            #[cfg(unix)]
+            &identity,
+        )
+        .context(RuntimeFailure::DefaultShell)?;
+        Ok((choice, identity))
+    }
+    pub(in crate::session) fn launch(
+        &self,
+        tab_id: &str,
+        spec: TabSpec,
+        starting_shell: ShellChoice,
+        resolved_identity: Option<ShellIdentity>,
+    ) -> Result<PendingShell> {
         let TabSpec {
             starting_directory: requested_directory,
-            starting_shell,
+            starting_shell: _,
             load_profile,
             elevated,
             environment: client_environment,
@@ -63,7 +80,10 @@ impl ShellLauncher {
         let startup_timeout =
             Duration::try_from_secs_f64(self.settings.shell.startup_timeout_seconds)
                 .context("shell.startup_timeout_seconds must be finite and non-negative")?;
-        let identity = ShellIdentity::resolve(elevated, &self.settings)?;
+        let identity = match resolved_identity {
+            Some(account) => account,
+            None => ShellIdentity::resolve(elevated, &self.settings)?,
+        };
         let directory = workspace::create_tab_directory(&self.generation_root, tab_id)?;
         let tab_root = directory.path();
         let shim_dir = self

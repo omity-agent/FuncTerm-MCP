@@ -37,7 +37,7 @@ impl Operation for NewTabOptions {
             Arc::clone(&context.environment),
             self.target_device.as_deref(),
             self.starting_directory.as_deref().map(std::path::Path::new),
-            self.starting_shell,
+            self.starting_shell.as_deref(),
             context.load_profile,
             self.elevated,
         )?;

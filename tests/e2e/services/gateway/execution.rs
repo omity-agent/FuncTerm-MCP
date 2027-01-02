@@ -15,14 +15,17 @@ pub(super) fn create_tabs<const N: usize>(session: &mut McpSession) -> [String; 
         })
         .collect::<Vec<_>>();
     let response = session.call("new_tab", json!({"tabs": tabs}));
-    let created = entries(&response);
+    let created = super::wire::tabs(&response);
     assert_eq!(created.len(), N);
-    super::wire::text_documents(&response);
+    let document = text(&response, "/result/content/0/text");
     core::array::from_fn(|index| {
         let entry = created
             .get(index)
             .unwrap_or_else(|| panic!("missing tab {index}"));
-        text(entry, "/result/tab_id").to_owned()
+        let id = text(entry, "/id");
+        assert!(document.contains(id));
+        assert!(document.contains(text(entry, "/type")));
+        id.to_owned()
     })
 }
 #[test]

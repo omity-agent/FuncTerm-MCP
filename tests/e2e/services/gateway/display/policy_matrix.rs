@@ -37,14 +37,18 @@ fn schema_and_rejections_cover_every_privilege_and_output_policy_combination() {
                 let items = field(batch, "/items");
                 assert_field(items, "/type", "object");
                 if name == "new_tab" {
-                    let target = field(items, "/properties/target_device");
-                    assert_field(target, "/type", json!(["string", "null"]));
-                    assert!(
-                        !field(items, "/required")
-                            .as_array()
-                            .unwrap()
-                            .contains(&json!("target_device"))
-                    );
+                    let required = field(items, "/required").as_array().unwrap();
+                    for key in ["target_device", "starting_shell"] {
+                        let property = field(items, &format!("/properties/{key}"));
+                        assert_field(property, "/type", json!(["string", "null"]));
+                        assert!(!required.contains(&json!(key)));
+                    }
+                    let shells = field(items, "/properties/starting_shell/enum")
+                        .as_array()
+                        .unwrap();
+                    for value in [json!(null), json!(""), json!("powershell")] {
+                        assert!(shells.contains(&value));
+                    }
                 }
                 if name == "view" {
                     let offset = field(items, "/properties/start_token");

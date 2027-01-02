@@ -24,7 +24,7 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
         let created = http.call("new_tab", json!({
             "tabs": [{"starting_shell": crate::support::SHELL, "starting_directory": temp_root(), "target_device": "::1"}]
         }));
-        let tab = text(super::result(&created), "/tab_id");
+        let tab = text(super::tabs(&created).first().unwrap(), "/id");
         let executed = stdio.execute(tab, "echo SHARED_TRANSPORT_STATE", true, 10.0);
         let id = text(command_result(&executed), "/command_id");
         let observed = http.call(
@@ -71,7 +71,7 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
             http.call("new_tab", unavailable.clone()),
             stdio.call("new_tab", unavailable),
         ] {
-            let failed = text(super::result(&accepted), "/tab_id");
+            let failed = text(super::tabs(&accepted).first().unwrap(), "/id");
             for response in [
                 http.call(
                     "view",
@@ -136,11 +136,11 @@ fn single_parameter_run_matches_across_transports() {
     ];
     let tabs = blocks.map(|(shell, ..)| json!({"starting_shell": shell}));
     let created = http.call("new_tab", json!({"tabs": tabs}));
-    let created_tabs = entries(&created);
+    let created_tabs = super::tabs(&created);
     assert_eq!(created_tabs.len(), blocks.len(), "{created}");
     let mut script = String::new();
     for (entry, (_, source, _)) in created_tabs.iter().zip(blocks) {
-        let tab = text(entry, "/result/tab_id");
+        let tab = text(entry, "/id");
         writeln!(script, "*** tab_id: {tab}; wait_timeout: 10;\n{source}").unwrap();
     }
     let markers = blocks.map(|(_, _, marker)| marker);

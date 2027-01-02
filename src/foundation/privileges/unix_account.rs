@@ -29,6 +29,12 @@ impl ShellIdentity {
         };
         Ok(Self { account })
     }
+    pub(crate) fn login_shell(&self) -> Result<std::path::PathBuf> {
+        match self.account.as_ref() {
+            Some(account) => Ok(account.shell.clone()),
+            None => Ok(account_by_uid(Uid::effective())?.shell),
+        }
+    }
     pub(super) fn helper_arguments(&self) -> Option<Vec<OsString>> {
         self.account
             .as_ref()

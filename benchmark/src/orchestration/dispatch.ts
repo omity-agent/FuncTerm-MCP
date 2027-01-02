@@ -11,7 +11,7 @@ import type { Settings } from "../settings";
 import type { Plan } from "../workload/plan";
 import { execute } from "./interaction";
 
-const created = Schema.Struct({ tab_id: Schema.NonEmptyString });
+const created = Schema.Struct({ id: Schema.NonEmptyString });
 type Event =
   | { type: "created"; tab: Tab }
   | { type: "completed"; tab: Tab }
@@ -76,7 +76,7 @@ export function dispatch(
             Effect.map((raw) => ({
               type: "created" as const,
               tab: {
-                id: Schema.decodeUnknownSync(created)(raw).tab_id,
+                id: Schema.decodeUnknownSync(created)(raw).id,
                 driver: admission.driver,
                 elevated: admission.elevated,
               },

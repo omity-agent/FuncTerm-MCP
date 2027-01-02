@@ -20,6 +20,26 @@ fn local_tab(address: &str) {
     assert!(run_cli(&["close", "--tab-id", &tab]).status.success());
 }
 
+#[cfg(windows)]
+#[test]
+fn cli_default_uses_the_request_environment_not_the_running_daemon() {
+    let daemon = locked_with_env(&[("COMSPEC", "cmd.exe")]);
+    let mut environment = daemon.env();
+    environment.push(("COMSPEC".to_owned(), "PyThOn.EXE".to_owned()));
+    for options in [vec![], vec!["--starting-shell", "  "]] {
+        let mut arguments = vec!["new-tab", "--no-profile"];
+        arguments.extend(options);
+        let tab = parse_tab_created(&run_cli_with_env(&arguments, &environment));
+        let view = run_cli(&["view", &tab]);
+        assert!(view.status.success(), "{view:?}");
+        let text = core::str::from_utf8(&view.stdout).unwrap();
+        assert_eq!(
+            crate::support::tagged_content(text, "TYPE").unwrap().trim(),
+            "Python"
+        );
+    }
+}
+
 #[test]
 fn offline_daemon_keeps_local_tabs_without_binding_http() {
     let daemon = locked();
@@ -85,7 +105,12 @@ fn invalid_and_non_unicast_targets_are_not_local_tabs() {
 
 #[test]
 fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
-    let daemon = locked_with_env(&[("FUNCTERM_MCP_HTTP_BIND", "::1"), ("FUNCTERM_ZSH", "")]);
+    let daemon = locked_with_env(&[
+        ("FUNCTERM_MCP_HTTP_BIND", "::1"),
+        ("FUNCTERM_ZSH", ""),
+        #[cfg(windows)]
+        ("COMSPEC", "cmd.exe"),
+    ]);
     let endpoint = format!("http://{}/functerm/tabs", daemon.http_address());
     let client = Client::builder().no_proxy().build().unwrap();
     let identity = client
@@ -101,7 +126,8 @@ fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
             .header("Content-Type", "application/msgpack")
             .body(rmp_serde::to_vec(action).unwrap())
     };
-    let open = json!({"NewTab":[null,["",SHELL,false,false]]});
+    let shell = if cfg!(windows) { None } else { Some(SHELL) };
+    let open = json!({"NewTab":[null,["",shell,false,false]]});
     assert_eq!(
         post(&open)
             .header("Origin", "https://example.org")
@@ -126,12 +152,15 @@ fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
     };
     let call = |action: &Value| exchange(action).unwrap();
     let missing = call(&json!({"NewTab":[null,["","zsh",false,false]]}));
+    assert_eq!(missing.pointer("/TabCreated/1"), Some(&json!("zsh")));
     let failed = missing.pointer("/TabCreated/0").unwrap();
     let error = exchange(&json!({"View":[failed,[0_u64,0_u32],1_usize]})).unwrap_err();
     assert_eq!(error, json!({"Runtime":{"Unavailable":"zsh"}}));
     let unknown = exchange(&json!({"View":["unknown",[0_u64,0_u32],1_usize]})).unwrap_err();
     assert_eq!(unknown, "unknown id unknown");
     let created = call(&open);
+    #[cfg(windows)]
+    assert_eq!(created.pointer("/TabCreated/1"), Some(&json!("cmd")));
     let tab = created.pointer("/TabCreated/0").unwrap().as_str().unwrap();
     let output = call(&json!({"Run":[tab, "echo PEER_EXECUTION",true,[10_u64,0_u32]]}));
     let id = output

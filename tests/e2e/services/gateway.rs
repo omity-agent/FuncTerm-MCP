@@ -32,11 +32,11 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
         .map(|cwd| json!({"starting_shell": execution::SHELL, "starting_directory": cwd}))
         .collect();
     let creation = session.call("new_tab", json!({"tabs": tabs}));
-    let (invalid, valid) = entries(&creation)
+    let (invalid, valid) = wire::tabs(&creation)
         .iter()
         .collect_tuple()
         .unwrap_or_else(|| panic!("unexpected batch: {creation}"));
-    let failed_tab = text(invalid, "/result/tab_id");
+    let failed_tab = text(invalid, "/id");
     for response in [
         session.view(&[(failed_tab, 1)], 0.0),
         session.execute(failed_tab, "echo NEVER", true, 0.0),
@@ -50,7 +50,7 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
             "{response}"
         );
     }
-    let tab = text(valid, "/result/tab_id");
+    let tab = text(valid, "/id");
     let duplicate = json!({"tab_id": tab, "command": "echo UNEXPECTED > rejected.txt"});
     let batches = [
         ("new_tab", json!({"tabs": []})),
@@ -82,10 +82,56 @@ fn mcp_rejects_invalid_batches_before_dispatch() {
             "{response}"
         );
     }
+    let mixed = session.call(
+        "new_tab",
+        json!({"tabs": [
+            {"starting_shell": "unknown"}, {"starting_shell": "python"}
+        ]}),
+    );
+    assert_rejected(&mixed);
+    wire::assert_field(&mixed, "/result/structuredContent/errors/0/index", 0_u64);
+    let created = wire::tabs(&mixed).iter().exactly_one().unwrap();
+    wire::assert_field(created, "/type", "Python");
+    assert_ne!(text(created, "/id"), tab);
     let recovered = session.execute(tab, "echo DISPATCH_RECOVERED", true, 5.0);
     assert!(text(command_result(&recovered), "/stdout").contains("DISPATCH_RECOVERED"));
     assert!(!directory.join("rejected.txt").exists());
 }
+#[cfg(windows)]
+#[test]
+fn empty_shell_uses_comspec_unless_a_shell_is_selected() {
+    let cmd = crate::support::required_executable(&["cmd.exe"]);
+    let daemon = alloc::rc::Rc::new(crate::support::locked_with_env(&[(
+        "ComSpec",
+        cmd.to_str().unwrap(),
+    )]));
+    let mut session = McpSession::on(&daemon, &["--no-profile", "--fix-privilege=normal"]);
+    let created = session.call(
+        "new_tab",
+        json!({"tabs": [
+            {}, {"starting_shell": null}, {"starting_shell": ""}, {"starting_shell": "python"}
+        ]}),
+    );
+    let reported = wire::tabs(&created)
+        .iter()
+        .map(|entry| text(entry, "/type"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reported,
+        ["Windows CMD", "Windows CMD", "Windows CMD", "Python"]
+    );
+    let queries = wire::tabs(&created)
+        .iter()
+        .map(|entry| (text(entry, "/id"), 1))
+        .collect::<Vec<_>>();
+    let viewed = session.view(&queries, 0.0);
+    let types = entries(&viewed)
+        .iter()
+        .map(|entry| text(entry, "/result/shell/type"))
+        .collect::<Vec<_>>();
+    assert_eq!(types, reported);
+}
+
 #[test]
 fn hosted_daemon_control_returns_the_command_result_before_shutdown() {
     use crate::support::{create_tab, locked_with_env, run_cli, temp_root};

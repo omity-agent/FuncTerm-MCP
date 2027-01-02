@@ -7,7 +7,7 @@ use alloc::rc::Rc;
 use core::time::Duration;
 pub(super) use replies::{
     assert_field, assert_finished_output, assert_rejected, command_result, completed_commands,
-    entries, field, result, text, text_documents,
+    entries, field, result, tabs, text, text_documents,
 };
 use rmcp::serde_json::{Value, json};
 use std::{
@@ -26,7 +26,7 @@ pub(super) struct McpSession {
 impl McpSession {
     pub(super) fn python_tab(&mut self) -> String {
         let response = self.call("new_tab", json!({"tabs":[{"starting_shell":"python"}]}));
-        text(result(&response), "/tab_id").to_owned()
+        text(tabs(&response).first().unwrap(), "/id").to_owned()
     }
     pub(super) fn new() -> Self {
         let daemon = Rc::new(locked_with_env(&[]));

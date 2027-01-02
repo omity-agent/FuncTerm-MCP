@@ -99,9 +99,10 @@ impl Dispatcher {
             Request::NewTab {
                 target_device: _,
                 spec,
-            } => Payload::TabCreated {
-                tab_id: manager.new_tab(spec)?,
-            },
+            } => {
+                let (tab_id, shell_type) = manager.new_tab(spec).await?;
+                Payload::TabCreated { tab_id, shell_type }
+            }
             Request::ManualWrite {
                 tab_id,
                 input,

@@ -23,7 +23,10 @@ impl TabDirectory {
             reason = "borrow identifiers without moving the response"
         )]
         match payload {
-            Payload::TabCreated { tab_id: id } => register(&self.tabs, id, "tab-", peer),
+            Payload::TabCreated {
+                tab_id: id,
+                shell_type: _,
+            } => register(&self.tabs, id, "tab-", peer),
             Payload::CommandAccepted {
                 command_id: id,
                 view: _,

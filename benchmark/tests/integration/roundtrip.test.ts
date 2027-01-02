@@ -63,8 +63,8 @@ test(
           );
           const tab = {
             id: Schema.decodeUnknownSync(
-              Schema.Struct({ tab_id: Schema.NonEmptyString }),
-            )(raw).tab_id,
+              Schema.Struct({ id: Schema.NonEmptyString }),
+            )(raw).id,
             driver,
             elevated: false,
           };

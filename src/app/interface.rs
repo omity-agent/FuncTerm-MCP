@@ -3,7 +3,6 @@ use crate::runtime::{
     client,
     protocol::{Request, format::line_terminated},
 };
-use crate::shell::ShellChoice;
 use anyhow::{Context as _, Result};
 use clap::{Parser, Subcommand};
 use core::num::NonZeroUsize;
@@ -26,8 +25,8 @@ pub(super) enum CliCommand {
         target_device: Option<String>,
         #[arg(long)]
         starting_directory: Option<PathBuf>,
-        #[arg(long,default_value="powershell",value_parser=ShellChoice::from_canonical_name)]
-        starting_shell: ShellChoice,
+        #[arg(long)]
+        starting_shell: Option<String>,
         #[arg(long)]
         no_profile: bool,
         #[arg(long)]

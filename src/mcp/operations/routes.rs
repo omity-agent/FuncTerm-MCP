@@ -8,11 +8,10 @@ use crate::mcp::{
         NewTabRequest, RunInput, RunRequest, ScriptRequest, ViewQuery, ViewRequest,
     },
     batch,
-    collection::BatchOutput,
+    collection::{BatchOutput, TabList},
     output::{self, internal_error},
 };
 use anyhow::Result;
-use core::time::Duration;
 use rmcp::{
     ErrorData,
     handler::server::{
@@ -83,14 +82,14 @@ pub(in crate::mcp) fn router(
     Ok(router)
 }
 impl McpServer {
-    #[tool(name = "new_tab", output_schema = schema_for_output::<BatchOutput<output::NewTabOutput<'static>>>())]
+    #[tool(name = "new_tab", output_schema = schema_for_output::<TabList>())]
     async fn new_tab(
         &self,
         Parameters(request): Parameters<NewTabRequest<NewTabOptions>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.dispatch_batch(request.tabs, Duration::ZERO).await
+        self.new_tabs(request.tabs).await
     }
-    #[tool(name = "new_tab", output_schema = schema_for_output::<BatchOutput<output::NewTabOutput<'static>>>())]
+    #[tool(name = "new_tab", output_schema = schema_for_output::<TabList>())]
     async fn fixed_new_tab(
         &self,
         Parameters(request): Parameters<NewTabRequest<FixedNewTabOptions>>,
@@ -103,7 +102,7 @@ impl McpServer {
             .into_iter()
             .map(|entry| entry.with_privilege(mode.elevated()))
             .collect();
-        self.dispatch_batch(entries, Duration::ZERO).await
+        self.new_tabs(entries).await
     }
     #[tool(name = "manual_write", output_schema = schema_for_output::<BatchOutput<output::ManualWriteOutput<'static>>>())]
     async fn manual_write(

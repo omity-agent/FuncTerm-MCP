@@ -29,7 +29,7 @@ fn requested_shell() -> Option<ShellChoice> {
     let name = Path::new(&argument)
         .file_name()
         .and_then(|name| name.to_str())?;
-    ShellChoice::from_shim_name(name)
+    ShellChoice::from_executable_name(name)
 }
 fn is_shim_invocation() -> Result<bool> {
     let Some(shim_dir) = std::env::var_os(shims::SHIM_DIR_ENV) else {

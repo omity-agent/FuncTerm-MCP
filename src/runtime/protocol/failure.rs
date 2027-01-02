@@ -33,6 +33,10 @@ impl Failure {
 pub(crate) enum RuntimeFailure {
     #[error("{} is unavailable: no usable executable was found", .0.display_name())]
     Unavailable(ShellChoice),
+    #[error(
+        "Could not determine a supported default shell for this account; specify starting_shell"
+    )]
+    DefaultShell,
     #[error("Could not start {} in the terminal", .0.display_name())]
     Launch(ShellChoice),
     #[error("{} exited during startup with status {}", .0.display_name(), .1)]

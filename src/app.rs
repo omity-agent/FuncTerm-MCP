@@ -111,7 +111,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
                 alloc::sync::Arc::new(EnvironmentSnapshot::capture()),
                 target_device.as_deref(),
                 starting_directory.as_deref(),
-                starting_shell,
+                starting_shell.as_deref(),
                 settings.shell.load_profile && !no_profile,
                 elevated,
             )?;

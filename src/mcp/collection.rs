@@ -1,5 +1,8 @@
 use super::{internal_error, output::EntryOutput};
-use crate::runtime::protocol::{RequestRejected, format::Document};
+use crate::runtime::protocol::{
+    Payload, RequestRejected,
+    format::{Document, tab_created_plain_text},
+};
 use rmcp::{
     ErrorData,
     model::{CallToolResult, ContentBlock},
@@ -15,6 +18,57 @@ pub(super) struct BatchOutput<T> {
 pub(super) enum EntryResult<T> {
     Success { result: T },
     Failure { error: String },
+}
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(super) struct TabList {
+    tabs: Vec<CreatedTab>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    errors: Vec<TabRejection>,
+}
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct CreatedTab {
+    id: String,
+    #[serde(rename = "type")]
+    shell_type: &'static str,
+}
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct TabRejection {
+    index: usize,
+    error: String,
+}
+pub(super) fn tabs(entries: Vec<anyhow::Result<Payload>>) -> Result<CallToolResult, ErrorData> {
+    let mut tabs = Vec::with_capacity(entries.len());
+    let mut errors = Vec::new();
+    let mut content = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.into_iter().enumerate() {
+        let text = match entry {
+            Ok(Payload::TabCreated { tab_id, shell_type }) => {
+                let name = shell_type.display_name();
+                let text = tab_created_plain_text(&tab_id, name);
+                tabs.push(CreatedTab {
+                    id: tab_id,
+                    shell_type: name,
+                });
+                text
+            }
+            Ok(_) => return Err(internal_error(anyhow::anyhow!("expected a new Tab"))),
+            Err(error) => {
+                let RequestRejected(message) = error.downcast().map_err(internal_error)?;
+                let text = format!("tabs[{index}]: {message}");
+                errors.push(TabRejection {
+                    index,
+                    error: message,
+                });
+                text
+            }
+        };
+        content.push(text);
+    }
+    let mut result = CallToolResult::success(vec![ContentBlock::text(content.join("\n"))]);
+    result.is_error = Some(!errors.is_empty());
+    result.structured_content =
+        Some(rmcp::serde_json::to_value(TabList { tabs, errors }).map_err(internal_error)?);
+    Ok(result)
 }
 pub(super) fn combine(
     entries: Vec<anyhow::Result<EntryOutput>>,

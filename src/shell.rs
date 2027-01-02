@@ -18,13 +18,11 @@ use serde::{Deserialize, Serialize};
     Serialize,
     strum::EnumString,
     strum::IntoStaticStr,
-    schemars::JsonSchema,
     strum::VariantArray,
     strum::VariantNames,
 )]
 #[strum(serialize_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
-#[schemars(inline)]
 pub(crate) enum ShellChoice {
     PowerShell,
     Bash,
@@ -101,6 +99,30 @@ impl ShellChoice {
     }
     pub(crate) const fn supports_separated_output(self) -> bool {
         !matches!(self, Self::NuShell)
+    }
+    pub(crate) fn device_default(
+        #[cfg(windows)] environment: &crate::foundation::environment::EnvironmentSnapshot,
+        #[cfg(unix)] identity: &crate::foundation::privileges::ShellIdentity,
+    ) -> Result<Self> {
+        #[cfg(windows)]
+        let executable = std::path::Path::new(
+            environment
+                .value("COMSPEC")
+                .context("COMSPEC is not set")?
+                .to_str()
+                .context("COMSPEC is not valid Unicode")?
+                .trim()
+                .trim_matches('"'),
+        );
+        #[cfg(unix)]
+        let executable = identity.login_shell()?;
+        let name = executable
+            .file_name()
+            .context("default shell has no file name")?
+            .to_str()
+            .context("default shell name is not valid Unicode")?;
+        Self::from_executable_name(name)
+            .with_context(|| format!("unsupported default shell `{name}`"))
     }
     pub(crate) fn from_canonical_name(value: &str) -> Result<Self> {
         let parsed = value

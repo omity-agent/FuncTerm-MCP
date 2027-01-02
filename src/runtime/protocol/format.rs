@@ -6,8 +6,13 @@ pub(crate) fn line_terminated(mut text: String) -> String {
     }
     text
 }
-pub(crate) fn tab_created_plain_text(tab_id: &str) -> String {
-    element("TAB_ID", tab_id)
+pub(crate) fn tab_created_plain_text(id: &str, shell_type: &str) -> String {
+    let mut text = String::new();
+    let tab = open(&mut text, "TAB");
+    append_element(&mut text, "ID", id);
+    append_element(&mut text, "TYPE", shell_type);
+    close(&mut text, tab);
+    text
 }
 pub(crate) struct Document {
     pub(crate) text: String,

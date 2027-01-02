@@ -3,14 +3,12 @@ use alloc::sync::Arc;
 mod failure;
 mod media;
 pub(crate) use failure::{Failure, RuntimeFailure};
-
 pub(crate) struct Peer {
     pub(crate) address: core::net::SocketAddr,
     pub(crate) instance: String,
 }
 use crate::foundation::filesystem::StartingDirectory;
-use core::num::NonZeroUsize;
-use core::time::Duration;
+use core::{num::NonZeroUsize, time::Duration};
 pub(crate) use media::{Attachment, Picture, Protocol, Raster, RichText};
 use serde::{Deserialize, Serialize};
 pub(crate) mod format;
@@ -77,6 +75,7 @@ pub(crate) enum Payload {
     ShutdownComplete,
     TabCreated {
         tab_id: String,
+        shell_type: ShellChoice,
     },
     TabClosed {
         tab_id: String,
@@ -119,7 +118,6 @@ pub(crate) struct CommandView {
     pub(crate) finished: bool,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
-
 pub(crate) enum ViewResult {
     Tab {
         shell: ShellView,
@@ -136,30 +134,34 @@ pub(crate) enum ViewResult {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct TabSpec {
     pub(crate) starting_directory: StartingDirectory,
-    pub(crate) starting_shell: ShellChoice,
+    pub(crate) starting_shell: Option<ShellChoice>,
     pub(crate) load_profile: bool,
     pub(crate) elevated: bool,
     pub(crate) environment: Arc<EnvironmentSnapshot>,
+}
+fn nonempty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|text| !text.is_empty())
 }
 impl Request {
     pub(crate) fn new_tab(
         environment: Arc<EnvironmentSnapshot>,
         target_device: Option<&str>,
         directory: Option<&std::path::Path>,
-        starting_shell: ShellChoice,
+        shell: Option<&str>,
         load_profile: bool,
         elevated: bool,
     ) -> anyhow::Result<Self> {
+        let starting_shell = nonempty(shell)
+            .map(ShellChoice::from_canonical_name)
+            .transpose()
+            .map_err(|error| RequestRejected::new(error.to_string()))?;
         let starting_directory = StartingDirectory::capture(directory)?;
-        let address = target_device
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| {
-                value.parse::<core::net::IpAddr>().map_err(|_error| {
-                    RequestRejected::new("target_device must be an IPv4 or IPv6 address")
-                })
-            })
-            .transpose()?;
+        let address = nonempty(target_device)
+            .map(str::parse)
+            .transpose()
+            .map_err(|_error| {
+                RequestRejected::new("target_device must be an IPv4 or IPv6 address")
+            })?;
         Ok(Self::NewTab {
             target_device: address,
             spec: TabSpec {

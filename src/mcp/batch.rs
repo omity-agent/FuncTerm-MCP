@@ -1,10 +1,12 @@
 use super::{
-    McpServer, collection,
+    McpServer,
+    arguments::NewTabOptions,
+    collection,
     operations::{BatchContext, Operation},
     output,
 };
 use crate::runtime::client::DaemonClient;
-use crate::runtime::protocol::{Failure, RuntimeFailure};
+use crate::runtime::protocol::{Failure, Payload, RuntimeFailure};
 use anyhow::Context as _;
 use core::time::Duration;
 use rmcp::{
@@ -14,6 +16,12 @@ use rmcp::{
 use std::{collections::HashSet, time::Instant};
 type Response = Result<CallToolResult, ErrorData>;
 impl McpServer {
+    pub(super) async fn new_tabs(&self, entries: Vec<NewTabOptions>) -> Response {
+        if let Err(message) = validate(&entries) {
+            return Ok(input_error(message));
+        }
+        collection::tabs(self.dispatch_batch(entries, Duration::ZERO).await?)
+    }
     pub(super) async fn run_timed<T>(
         &self,
         entries: Vec<T>,
@@ -22,18 +30,40 @@ impl McpServer {
     where
         T: Operation,
     {
-        match self.settings.mcp.wait_timeout.resolve(timeouts) {
-            Ok(budget) => self.dispatch_batch(entries, budget).await,
-            Err(error) => Ok(input_error(format!("{error:#}"))),
-        }
-    }
-    pub(super) async fn dispatch_batch<T>(&self, entries: Vec<T>, budget: Duration) -> Response
-    where
-        T: Operation,
-    {
+        let budget = match self.settings.mcp.wait_timeout.resolve(timeouts) {
+            Ok(duration) => duration,
+            Err(error) => return Ok(input_error(format!("{error:#}"))),
+        };
         if let Err(message) = validate(&entries) {
             return Ok(input_error(message));
         }
+        let results = self
+            .dispatch_batch(entries, budget)
+            .await?
+            .into_iter()
+            .map(|result| result.and_then(output::present))
+            .collect::<Vec<_>>();
+        if results.iter().any(|entry| {
+            entry
+                .as_ref()
+                .is_ok_and(|output| output.document.has_images())
+        }) {
+            return crate::runtime::protocol::time_consumption::blocking(move || {
+                Ok(collection::combine(results))
+            })
+            .await
+            .map_err(super::internal_error)?;
+        }
+        collection::combine(results)
+    }
+    async fn dispatch_batch<T>(
+        &self,
+        entries: Vec<T>,
+        budget: Duration,
+    ) -> Result<Vec<anyhow::Result<Payload>>, ErrorData>
+    where
+        T: Operation,
+    {
         let context = BatchContext::new(&self.settings);
         let requests = entries
             .into_iter()
@@ -55,11 +85,11 @@ impl McpServer {
             async move {
                 let prepare = request?;
                 let value = || prepare(budget.saturating_sub(started.elapsed()));
-                let payload = if let Some(dispatcher) = self.dispatcher.as_ref() {
+                if let Some(dispatcher) = self.dispatcher.as_ref() {
                     dispatcher
                         .execute(value())
                         .await
-                        .map_err(Failure::into_error)?
+                        .map_err(Failure::into_error)
                 } else {
                     let mut connection = match client {
                         Some(initial) => initial,
@@ -67,24 +97,11 @@ impl McpServer {
                             .await
                             .context(RuntimeFailure::Connect)?,
                     };
-                    connection.call(value()).await?
-                };
-                output::present(payload)
+                    connection.call(value()).await
+                }
             }
         });
-        let results = futures_util::future::join_all(operations).await;
-        if results.iter().any(|entry| {
-            entry
-                .as_ref()
-                .is_ok_and(|output| output.document.has_images())
-        }) {
-            return crate::runtime::protocol::time_consumption::blocking(move || {
-                Ok(collection::combine(results))
-            })
-            .await
-            .map_err(super::internal_error)?;
-        }
-        collection::combine(results)
+        Ok(futures_util::future::join_all(operations).await)
     }
 }
 pub(super) fn input_error(message: String) -> CallToolResult {

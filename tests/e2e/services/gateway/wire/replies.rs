@@ -13,6 +13,12 @@ pub(crate) fn text<'value>(value: &'value Value, path: &str) -> &'value str {
         .as_str()
         .unwrap_or_else(|| panic!("expected string at {path}: {value}"))
 }
+pub(crate) fn tabs(response: &Value) -> &[Value] {
+    field(response, "/result/structuredContent/tabs")
+        .as_array()
+        .unwrap()
+}
+#[track_caller]
 pub(crate) fn entries(response: &Value) -> &[Value] {
     field(response, "/result/structuredContent/results")
         .as_array()

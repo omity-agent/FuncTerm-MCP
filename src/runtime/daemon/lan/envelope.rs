@@ -10,7 +10,7 @@ use std::path::PathBuf;
 #[derive(Serialize, Deserialize)]
 pub(super) struct Launch {
     directory: PathBuf,
-    shell: ShellChoice,
+    shell: Option<ShellChoice>,
     load_profile: bool,
     elevated: bool,
 }

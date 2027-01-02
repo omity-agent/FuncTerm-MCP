@@ -17,9 +17,15 @@ const response = Schema.Struct({
       blocking_ns: nanos,
     }),
   }),
-  structuredContent: Schema.Struct({
-    results: Schema.Array(Schema.Struct({ result: Schema.Unknown })),
-  }),
+  structuredContent: Schema.Unknown,
+});
+const created = Schema.Struct({
+  tabs: Schema.Tuple([
+    Schema.Struct({ id: Schema.NonEmptyString, type: Schema.NonEmptyString }),
+  ]),
+});
+const batch = Schema.Struct({
+  results: Schema.Tuple([Schema.Struct({ result: Schema.Unknown })]),
 });
 const commandState = {
   finished: Schema.Boolean,
@@ -74,13 +80,16 @@ export function createInvoker(
           sample.pollNs = measurement.poll_ns;
           sample.blockingNs = measurement.blocking_ns;
           sample.processingNs = measurement.poll_ns + measurement.blocking_ns;
-          if (
-            !Number.isSafeInteger(sample.processingNs) ||
-            parsed.structuredContent.results.length !== 1
-          ) {
+          if (!Number.isSafeInteger(sample.processingNs)) {
             throw new BenchmarkFailure("unexpected", JSON.stringify(raw));
           }
-          const result = parsed.structuredContent.results[0]!.result;
+          if (tool === "new_tab") {
+            return Schema.decodeUnknownSync(created)(parsed.structuredContent)
+              .tabs[0];
+          }
+          const result = Schema.decodeUnknownSync(batch)(
+            parsed.structuredContent,
+          ).results[0].result;
           if (tool === "run") {
             const observed = Schema.decodeUnknownSync(command)(result).command;
             const output =

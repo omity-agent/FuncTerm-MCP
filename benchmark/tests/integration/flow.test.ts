@@ -41,7 +41,7 @@ test("interleaves balanced tools with serial tabs and concurrent input", async (
       calls.push({ tool, context });
       if (tool === "new_tab") {
         yield* Effect.sleep(2);
-        return { tab_id: `tab-${nextTab++}` };
+        return { id: `tab-${nextTab++}`, type: context.driver };
       }
       if (tool === "run") {
         const tab = context.tabId!;

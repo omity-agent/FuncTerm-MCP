@@ -3,13 +3,23 @@ use crate::shell::ShellChoice;
 use anyhow::{Result, bail};
 use core::num::NonZeroUsize;
 use serde::Deserialize;
+
+fn starting_shell_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let values = ShellChoice::all()
+        .iter()
+        .map(|choice| Some(choice.canonical_name()))
+        .chain([Some(""), None])
+        .collect::<Vec<_>>();
+    schemars::json_schema!({"type": ["string", "null"], "enum": values})
+}
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(inline)]
 pub(super) struct NewTabOptions {
     pub(super) target_device: Option<String>,
     pub(super) starting_directory: Option<String>,
-    pub(super) starting_shell: ShellChoice,
+    #[schemars(schema_with = "starting_shell_schema")]
+    pub(super) starting_shell: Option<String>,
     #[serde(default)]
     pub(super) elevated: bool,
 }
@@ -19,7 +29,8 @@ pub(super) struct NewTabOptions {
 pub(super) struct FixedNewTabOptions {
     pub(super) target_device: Option<String>,
     pub(super) starting_directory: Option<String>,
-    pub(super) starting_shell: ShellChoice,
+    #[schemars(schema_with = "starting_shell_schema")]
+    pub(super) starting_shell: Option<String>,
 }
 impl FixedNewTabOptions {
     pub(super) fn with_privilege(self, elevated: bool) -> NewTabOptions {

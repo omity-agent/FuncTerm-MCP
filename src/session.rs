@@ -2,9 +2,10 @@ mod command;
 mod control;
 mod pty;
 mod tab;
-use crate::foundation::config::Settings;
+use crate::foundation::{config::Settings, privileges::ShellIdentity};
 use crate::output::OutputStore;
 use crate::runtime::protocol::{TabSpec, ViewResult, time_consumption};
+use crate::shell::ShellChoice;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 pub(crate) use control::{Host, HostedShutdown};
@@ -77,23 +78,37 @@ impl Manager {
             .view(id, wait_timeout, start_token.get() - 1)
             .await
     }
-    pub(crate) fn new_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
+    pub(crate) async fn new_tab(self: &Arc<Self>, spec: TabSpec) -> Result<(String, ShellChoice)> {
+        let (request, shell, identity) = if let Some(choice) = spec.starting_shell {
+            (spec, choice, None)
+        } else {
+            let manager = Arc::clone(self);
+            self.blocking
+                .run(move |_permit| {
+                    let (choice, identity) = manager.launcher.default_shell(&spec)?;
+                    Ok((spec, choice, Some(identity)))
+                })
+                .await?
+        };
         ensure!(!self.startups.is_closed(), "daemon is shutting down");
         let stopping = self.stopping.child_token();
         let (id, registration) = self.tabs.reserve(stopping.clone());
         let tab_id = id.clone();
         let manager = Arc::clone(self);
         self.startups.spawn(async move {
-            let shell = spec.starting_shell;
-            let result = manager.launch_tab(&tab_id, spec, &stopping).await;
+            let result = manager
+                .launch_tab(&tab_id, request, shell, identity, &stopping)
+                .await;
             registration.complete(shell, result, stopping.is_cancelled());
         });
-        Ok(id)
+        Ok((id, shell))
     }
     async fn launch_tab(
         self: &Arc<Self>,
         id: &str,
         spec: TabSpec,
+        shell: ShellChoice,
+        identity: Option<ShellIdentity>,
         stopping: &CancellationToken,
     ) -> Result<Arc<tab::Tab>> {
         let _slot = tokio::select! {
@@ -106,7 +121,7 @@ impl Manager {
         let cancelled = stopping.clone();
         let pending = time_consumption::blocking(move || {
             ensure!(!cancelled.is_cancelled(), "Tab startup cancelled");
-            manager.launcher.launch(&tab_id, spec)
+            manager.launcher.launch(&tab_id, spec, shell, identity)
         })
         .await?;
         let session = pending.ready(stopping).await?;
