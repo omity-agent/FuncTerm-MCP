@@ -22,7 +22,7 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
             field(&stdio_tools, "/result/tools")
         );
         let created = http.call("new_tab", json!({
-            "tabs": [{"starting_shell": crate::support::SHELL, "starting_directory": temp_root()}]
+            "tabs": [{"starting_shell": crate::support::SHELL, "starting_directory": temp_root(), "target_device": "::1"}]
         }));
         let tab = text(super::result(&created), "/tab_id");
         let executed = stdio.execute(tab, "echo SHARED_TRANSPORT_STATE", true, 10.0);
@@ -94,18 +94,14 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
 }
 #[test]
 fn single_parameter_run_matches_across_transports() {
-    let daemon = Rc::new(locked_with_env(&[("FUNCTERM_SHELL_LOAD_PROFILE", "false")]));
-    let mut environment = daemon.env();
-    environment
-        .iter_mut()
-        .find(|setting| setting.0 == "FUNCTERM_MCP_HTTP_BIND")
-        .unwrap()
-        .1 = daemon.http_address().to_owned();
+    let mut initial = locked_with_env(&[("FUNCTERM_SHELL_LOAD_PROFILE", "false")]);
     let restarted = crate::support::run_cli_with_env(
         &["daemon", "restart", "--single-parameter-run"],
-        &environment,
+        &initial.env(),
     );
     assert!(restarted.status.success(), "{restarted:?}");
+    initial.refresh_address();
+    let daemon = Rc::new(initial);
     let version = "2025-06-18";
     let mut http = HttpSession::new(&daemon, version);
     let mut stdio =

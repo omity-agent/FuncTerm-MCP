@@ -36,6 +36,16 @@ fn schema_and_rejections_cover_every_privilege_and_output_policy_combination() {
                 assert_field(batch, "/minItems", 1_u64);
                 let items = field(batch, "/items");
                 assert_field(items, "/type", "object");
+                if name == "new_tab" {
+                    let target = field(items, "/properties/target_device");
+                    assert_field(target, "/type", json!(["string", "null"]));
+                    assert!(
+                        !field(items, "/required")
+                            .as_array()
+                            .unwrap()
+                            .contains(&json!("target_device"))
+                    );
+                }
                 if name == "view" {
                     let offset = field(items, "/properties/start_token");
                     assert_field(offset, "/minimum", 1_u64);

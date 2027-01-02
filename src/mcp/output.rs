@@ -68,7 +68,9 @@ pub(super) fn present(payload: Payload) -> Result<EntryOutput> {
         Payload::KeyboardWritten { view } => (view, false, None),
         Payload::CommandAccepted { command_id, view } => (view, false, Some(command_id)),
         Payload::View(view) => (view, true, None),
-        Payload::Pong | Payload::ShutdownComplete | Payload::TabClosed { tab_id: _ } => {
+        Payload::Pong { http_address: _ }
+        | Payload::ShutdownComplete
+        | Payload::TabClosed { tab_id: _ } => {
             bail!("unexpected daemon response for MCP tool")
         }
     };

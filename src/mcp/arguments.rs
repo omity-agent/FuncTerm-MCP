@@ -7,6 +7,7 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 #[schemars(inline)]
 pub(super) struct NewTabOptions {
+    pub(super) target_device: Option<String>,
     pub(super) starting_directory: Option<String>,
     pub(super) starting_shell: ShellChoice,
     #[serde(default)]
@@ -16,12 +17,14 @@ pub(super) struct NewTabOptions {
 #[serde(deny_unknown_fields)]
 #[schemars(inline)]
 pub(super) struct FixedNewTabOptions {
+    pub(super) target_device: Option<String>,
     pub(super) starting_directory: Option<String>,
     pub(super) starting_shell: ShellChoice,
 }
 impl FixedNewTabOptions {
     pub(super) fn with_privilege(self, elevated: bool) -> NewTabOptions {
         NewTabOptions {
+            target_device: self.target_device,
             starting_directory: self.starting_directory,
             starting_shell: self.starting_shell,
             elevated,

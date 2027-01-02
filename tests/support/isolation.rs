@@ -21,6 +21,11 @@ impl TestGuard {
     pub(crate) fn http_address(&self) -> &str {
         &self.http_address
     }
+    pub(crate) fn refresh_address(&mut self) {
+        let output = super::cli::run_cli_with_env(&["daemon", "address"], &self.env);
+        assert!(output.status.success(), "{output:?}");
+        self.http_address = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+    }
     pub(crate) fn service_name(&self) -> &str {
         &self.service_name
     }
@@ -46,7 +51,7 @@ pub(crate) fn locked_with_env(extra_env: &[(&str, &str)]) -> TestGuard {
     let service_name = format!("functerm/test/{}", nanoid::nanoid!());
     let mut env: Vec<_> = [
         ("FUNCTERM_DAEMON_SERVICE_NAME", service_name.as_str()),
-        ("FUNCTERM_MCP_HTTP_BIND", "127.0.0.1:0"),
+        ("FUNCTERM_MCP_HTTP_BIND", "127.0.0.1"),
     ]
     .into_iter()
     .chain(extra_env.iter().copied())

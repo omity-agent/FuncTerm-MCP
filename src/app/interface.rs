@@ -23,6 +23,8 @@ pub(super) enum CliCommand {
     },
     NewTab {
         #[arg(long)]
+        target_device: Option<String>,
+        #[arg(long)]
         starting_directory: Option<PathBuf>,
         #[arg(long,default_value="powershell",value_parser=ShellChoice::from_canonical_name)]
         starting_shell: ShellChoice,
@@ -134,6 +136,7 @@ pub(super) enum CliCommand {
 }
 #[derive(Subcommand)]
 pub(super) enum DaemonCommand {
+    Address,
     Start(RunModeOptions),
     Stop {
         #[arg(long)]
@@ -149,10 +152,13 @@ pub(super) enum DaemonCommand {
 #[derive(Default, clap::Args)]
 pub(super) struct RunModeOptions {
     #[arg(long)]
+    offline: bool,
+    #[arg(long)]
     single_parameter_run: bool,
 }
 impl RunModeOptions {
     pub(super) const fn apply(self, settings: &mut Settings) {
+        settings.daemon.offline = self.offline;
         settings.mcp.single_parameter_run |= self.single_parameter_run;
     }
 }

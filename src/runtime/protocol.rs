@@ -15,10 +15,15 @@ pub(crate) use presentation::{CommandPresentation, ShellPresentation};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, strum::EnumDiscriminants)]
 #[strum_discriminants(name(RequestKind), derive(strum::Display))]
 #[strum_discriminants(strum(serialize_all = "kebab-case"))]
-pub(crate) enum Request {
-    Ping,
+pub(crate) enum Request<T = TabSpec> {
+    Ping {
+        require_offline: bool,
+    },
     Shutdown,
-    NewTab(TabSpec),
+    NewTab {
+        target_device: Option<core::net::IpAddr>,
+        spec: T,
+    },
     Close {
         tab_id: String,
     },
@@ -62,7 +67,9 @@ pub(crate) enum Response {
 #[strum_discriminants(name(PayloadKind), derive(strum::Display))]
 #[strum_discriminants(strum(serialize_all = "kebab-case"))]
 pub(crate) enum Payload {
-    Pong,
+    Pong {
+        http_address: Option<core::net::SocketAddr>,
+    },
     ShutdownComplete,
     TabCreated {
         tab_id: String,
@@ -133,19 +140,32 @@ pub(crate) struct TabSpec {
 impl Request {
     pub(crate) fn new_tab(
         environment: Arc<EnvironmentSnapshot>,
+        target_device: Option<&str>,
         directory: Option<&std::path::Path>,
         starting_shell: ShellChoice,
         load_profile: bool,
         elevated: bool,
     ) -> anyhow::Result<Self> {
         let starting_directory = StartingDirectory::capture(directory)?;
-        Ok(Self::NewTab(TabSpec {
-            starting_directory,
-            starting_shell,
-            load_profile,
-            elevated,
-            environment,
-        }))
+        let address = target_device
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                value.parse::<core::net::IpAddr>().map_err(|_error| {
+                    RequestRejected::new("target_device must be an IPv4 or IPv6 address")
+                })
+            })
+            .transpose()?;
+        Ok(Self::NewTab {
+            target_device: address,
+            spec: TabSpec {
+                starting_directory,
+                starting_shell,
+                load_profile,
+                elevated,
+                environment,
+            },
+        })
     }
 }
 use anyhow::{Result, bail};

@@ -11,6 +11,7 @@ use std::io;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 pub(crate) mod dispatch;
+pub(crate) mod lan;
 pub(crate) mod report;
 pub(crate) mod resource_alerts;
 mod termination;
@@ -34,19 +35,26 @@ async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -
     let ipc = settings.ipc.clone();
     let configuration = settings.clone();
     let measure_processing = settings.diagnostics.processing_timing;
-    let http_settings = settings.clone();
+    let http_listener =
+        lan::LocalListener::bind(&settings).context("failed to bind MCP HTTP listener")?;
+    let http_address = http_listener.as_ref().map(|socket| socket.address);
     let (requests, mut hosted) = mpsc::channel(1);
     let host = Arc::new(crate::session::Host {
         service_name: service_name.clone(),
         requests,
     });
-    let handler = tokio::task::spawn_blocking(move || Dispatcher::new(settings, host))
-        .await
-        .context("daemon initialization worker failed")??;
+    let handler =
+        tokio::task::spawn_blocking(move || Dispatcher::new(settings, host, http_address))
+            .await
+            .context("daemon initialization worker failed")??;
     let dispatcher = Arc::new(handler);
     let listener = crate::runtime::transport::listener(&service_name, &ipc)?;
-    let mut http = crate::mcp::HttpServer::bind(http_settings, Arc::clone(&dispatcher)).await?;
-    startup_reporter.ready(http.address())?;
+    let mut http = http_listener
+        .map(|socket| {
+            crate::mcp::HttpServer::serve(socket, configuration.clone(), Arc::clone(&dispatcher))
+        })
+        .transpose()?;
+    startup_reporter.ready(http_address)?;
     let mut workers = JoinSet::new();
     let (shutdown, mut shutdown_requests) = mpsc::channel(1);
     let shutdown_reason = loop {
@@ -68,7 +76,12 @@ async fn run_inner(settings: Settings, startup_reporter: &mut StartupReporter) -
             },
             Some(connection) = shutdown_requests.recv() => break Ok(termination::Shutdown::External(connection)),
             Some(request) = hosted.recv() => break Ok(termination::Shutdown::Hosted(request)),
-            error = http.failure() => break Err(error),
+            error = async {
+                match http.as_mut() {
+                    Some(server) => server.failure().await,
+                    None => core::future::pending().await,
+                }
+            } => break Err(error),
             Some(result) = workers.join_next(), if !workers.is_empty() => {
                 report_worker(result);
             }

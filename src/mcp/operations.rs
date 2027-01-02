@@ -35,6 +35,7 @@ impl Operation for NewTabOptions {
     fn prepare(self, context: &BatchContext) -> Result<impl FnOnce(Duration) -> Request + Send> {
         let request = Request::new_tab(
             Arc::clone(&context.environment),
+            self.target_device.as_deref(),
             self.starting_directory.as_deref().map(std::path::Path::new),
             self.starting_shell,
             context.load_profile,

@@ -55,7 +55,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 #[derive(Clone, Debug, serde::Deserialize, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct StartingDirectory {
-    input: PathBuf,
+    pub(crate) input: PathBuf,
     base: PathBuf,
     home: Option<PathBuf>,
 }

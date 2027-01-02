@@ -75,7 +75,7 @@ fn require_properties(schema: &mut Schema) {
     if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
         let required = properties
             .keys()
-            .filter(|name| name.as_str() != "wait_timeout")
+            .filter(|name| !matches!(name.as_str(), "wait_timeout" | "target_device"))
             .cloned()
             .map(Value::String)
             .collect();

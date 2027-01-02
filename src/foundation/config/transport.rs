@@ -4,6 +4,8 @@ use core::time::Duration;
 use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct DaemonSettings {
+    #[serde(skip)]
+    pub(crate) offline: bool,
     pub(crate) service_name: String,
     pub(crate) unix_normal_user: String,
     pub(crate) blocking_concurrency: usize,

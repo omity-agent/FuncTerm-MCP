@@ -12,7 +12,7 @@ pub(super) enum Shutdown {
 pub(super) async fn finish(
     reason: Result<Shutdown>,
     mut workers: JoinSet<Result<()>>,
-    http: crate::mcp::HttpServer,
+    http: Option<crate::mcp::HttpServer>,
     dispatcher: &Dispatcher,
     instance: daemon_lock::DaemonLock,
     mut settings: Settings,
@@ -31,6 +31,7 @@ pub(super) async fn finish(
             cleanup(dispatcher, http, &mut workers, timeout, true).await?;
             drop(instance);
             if let Some(options) = request.restart {
+                settings.daemon.offline = options.offline;
                 settings.mcp.single_parameter_run = options.single_parameter_run;
                 service_control::start_locked(&settings).await?;
             }
@@ -54,7 +55,7 @@ pub(super) async fn finish(
 }
 async fn cleanup(
     dispatcher: &Dispatcher,
-    http: crate::mcp::HttpServer,
+    http: Option<crate::mcp::HttpServer>,
     workers: &mut JoinSet<Result<()>>,
     timeout: Duration,
     graceful: bool,
@@ -62,11 +63,13 @@ async fn cleanup(
     if !graceful {
         workers.abort_all();
     }
-    let (stopped, drained, http_stopped) = tokio::join!(
-        dispatcher.shutdown(),
-        drain(workers, timeout),
-        http.stop(timeout, graceful)
-    );
+    let (stopped, drained, http_stopped) =
+        tokio::join!(dispatcher.shutdown(), drain(workers, timeout), async {
+            if let Some(server) = http {
+                server.stop(timeout, graceful).await?;
+            }
+            Ok(())
+        });
     stopped.and(drained).and(http_stopped).inspect_err(|error| {
         tracing::error!("daemon shutdown failed");
         tracing::debug!(

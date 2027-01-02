@@ -17,10 +17,12 @@ pub(crate) fn spawn_daemon(
     service_name: &str,
     timeout: Duration,
     single_parameter_run: bool,
+    offline: bool,
 ) -> Result<()> {
     let startup_file = startup_file()?;
-    let mut launcher = spawn_launcher_process(service_name, &startup_file, single_parameter_run)
-        .context("failed to spawn daemon launcher")?;
+    let mut launcher =
+        spawn_launcher_process(service_name, &startup_file, single_parameter_run, offline)
+            .context("failed to spawn daemon launcher")?;
     let reported = wait_for_startup_file(&startup_file, &mut launcher, timeout);
     match (reported, remove_startup_file(&startup_file)) {
         (Ok(()), removed) => removed,
@@ -62,6 +64,7 @@ fn spawn_launcher_process(
     service_name: &str,
     startup_file: &std::path::Path,
     single_parameter_run: bool,
+    offline: bool,
 ) -> Result<std::process::Child> {
     let mut command = startup_command(LAUNCHER_SUBCOMMAND)?;
     command
@@ -70,6 +73,7 @@ fn spawn_launcher_process(
             MCP_SINGLE_PARAMETER_RUN_ENV,
             single_parameter_run.to_string(),
         )
+        .env(crate::foundation::config::OFFLINE_ENV, offline.to_string())
         .env(READY_FILE_ENV, startup_file)
         .stdout(Stdio::null());
     process_flags::spawn_detached(command, StartupProcess::Launcher)

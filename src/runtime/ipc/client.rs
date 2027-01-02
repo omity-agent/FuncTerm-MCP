@@ -62,14 +62,26 @@ pub(crate) fn run_daemon_launcher() -> Result<()> {
     let settings = crate::foundation::config::load()?;
     super::daemon_spawn::run_launcher(&settings.daemon.service_name)
 }
-pub(super) async fn probe(settings: &Settings) -> Result<bool> {
-    let Some(mut client) = DaemonClient::connect_if_running(settings).await? else {
-        return Ok(false);
+pub(crate) async fn http_address(settings: &Settings) -> Result<core::net::SocketAddr> {
+    let payload = probe(settings).await?.context("daemon is not running")?;
+    let Payload::Pong { http_address } = payload else {
+        anyhow::bail!("unexpected response to daemon ping");
     };
-    tokio::time::timeout(settings.ipc.setup_timeout()?, client.call(Request::Ping))
-        .await
-        .context("daemon did not respond to ping before the IPC setup timeout")??;
-    Ok(true)
+    http_address.context("daemon is offline")
+}
+pub(super) async fn probe(settings: &Settings) -> Result<Option<Payload>> {
+    let Some(mut client) = DaemonClient::connect_if_running(settings).await? else {
+        return Ok(None);
+    };
+    let pong = tokio::time::timeout(
+        settings.ipc.setup_timeout()?,
+        client.call(Request::Ping {
+            require_offline: settings.daemon.offline,
+        }),
+    )
+    .await
+    .context("daemon did not respond to ping before the IPC setup timeout")??;
+    Ok(Some(pong))
 }
 fn endpoint_absent(error: &anyhow::Error) -> bool {
     error.downcast_ref::<io::Error>().is_some_and(|source| {

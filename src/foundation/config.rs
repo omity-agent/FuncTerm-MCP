@@ -13,6 +13,7 @@ use transport::DaemonSettings;
 pub(crate) use transport::IpcSettings;
 const SETTINGS: &str = include_str!("../../settings.toml");
 pub(crate) const DAEMON_SERVICE_NAME_ENV: &str = "FUNCTERM_DAEMON_SERVICE_NAME";
+pub(crate) const OFFLINE_ENV: &str = "FUNCTERM_DAEMON_OFFLINE";
 pub(crate) const MCP_SINGLE_PARAMETER_RUN_ENV: &str = "FUNCTERM_MCP_SINGLE_PARAMETER_RUN";
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Settings {
@@ -89,6 +90,7 @@ pub(crate) fn load() -> Result<Settings> {
             "FUNCTERM_BENCHMARK_PROCESSING_TIMING",
             &mut settings.diagnostics.processing_timing,
         ),
+        (OFFLINE_ENV, &mut settings.daemon.offline),
         (MCP_SINGLE_PARAMETER_RUN_ENV, &mut mcp.single_parameter_run),
     ] {
         apply_parsed_override(name, value)?;

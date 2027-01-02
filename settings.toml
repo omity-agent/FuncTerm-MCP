@@ -95,9 +95,8 @@ minimum = 0.0
 multiplier = 1.0
 
 [mcp.http]
-# Daemon 内置的无身份验证 MCP HTTP 服务；默认允许所有 IPv4 网络接口访问。
-# 可通过 FUNCTERM_MCP_HTTP_BIND 覆盖；端口 0 由系统分配。
-bind_address = "0.0.0.0:3000"
+# 可通过 FUNCTERM_MCP_HTTP_BIND 指定监听 IP；端口由系统自动分配。
+bind_address = "::"
 
 # Streamable HTTP 的统一 POST、GET 和 DELETE 端点。
 path = "/mcp"
@@ -124,6 +123,7 @@ description = "打开新的终端标签页。返回 tab_id。"
 tabs = "Tab 是有状态的持久会话。\n提示：可通过命令改变 CWD（如 `cd` 命令）"
 
 [mcp.tools.new_tab.items]
+target_device = "填入 IP 地址。省略、留空或填本机地址时会将标签页创建在当前设备上。"
 starting_directory = "初始位置"
 starting_shell = "启动时使用的命令环境。\n在 Windows 系统上：Z shell 不可用；不建议使用 CMD。"
 elevated = ""
@@ -173,6 +173,7 @@ description = "Manage persistent terminal tabs or serve MCP over stdio."
 description = "Start the MCP server over stdio."
 
 [cli.commands.mcp.parameters]
+offline = ""
 single_parameter_run = "Accept a single script parameter for the run tool."
 no_profile = "Disable Shell Profile loading for all Tabs created by this MCP server"
 fix_privilege = "Fix New Tab permissions and hide its elevated input"
@@ -184,9 +185,13 @@ wait_timeout_multiplier = "Multiply MCP tool wait_timeout values by this positiv
 [cli.commands.daemon]
 description = "Manage the background daemon."
 
+[cli.commands.daemon.commands.address]
+description = "Print the running daemon's HTTP listen address and port."
+
 [cli.commands.daemon.commands.start]
 description = "Start the daemon in the background."
 parameters.single_parameter_run = "Accept a single script parameter for the HTTP run tool."
+parameters.offline = ""
 
 [cli.commands.daemon.commands.stop]
 description = "Stop the daemon and terminate tabs and running commands."
@@ -196,11 +201,13 @@ parameters.force = "Allow stopping the daemon that hosts the current Tab."
 description = "Stop the daemon, then start a fresh instance."
 parameters.force = "Allow restarting the daemon that hosts the current Tab."
 parameters.single_parameter_run = "Accept a single script parameter for the HTTP run tool."
+parameters.offline = ""
 
 [cli.commands.new-tab]
 description = "Open a terminal tab and print its ID."
 
 [cli.commands.new-tab.parameters]
+target_device = "IP address"
 starting_directory = "Initial working directory"
 starting_shell = "Shell to start (powershell, bash, nu, zsh, cmd, bun or python)"
 no_profile = "Disable Shell Profile loading"
@@ -210,15 +217,15 @@ elevated = "Use Root/administrator permissions already held by the Daemon"
 description = "Close a terminal tab."
 
 [cli.commands.close.parameters]
-tab_id = "ID of the tab to close"
+tab_id = ""
 current = "Close the tab running this command"
 
 [cli.commands.manual-write]
 description = "Send text or raw bytes to a running command."
 
 [cli.commands.manual-write.parameters]
-tab_id = "ID of the tab running the command"
-text = "UTF-8 text to send"
+tab_id = ""
+text = ""
 bytes = "Base64-encoded bytes to send"
 wait_timeout = "Seconds to wait for the terminal screen to change"
 

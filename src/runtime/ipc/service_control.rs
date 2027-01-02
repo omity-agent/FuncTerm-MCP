@@ -33,6 +33,7 @@ fn control_host(settings: &Settings, operation: Operation) -> Result<Option<&'st
         Operation::Restart { force } => (
             force,
             Some(Restart {
+                offline: settings.daemon.offline,
                 single_parameter_run: settings.mcp.single_parameter_run,
             }),
         ),
@@ -93,14 +94,15 @@ async fn stop_locked(settings: &Settings) -> Result<bool> {
     Ok(true)
 }
 pub(crate) async fn start_locked(settings: &Settings) -> Result<bool> {
-    if client::probe(settings).await? {
+    if client::probe(settings).await?.is_some() {
         return Ok(false);
     }
     let service_name = settings.daemon.service_name.clone();
     let timeout = settings.ipc.setup_timeout()?;
+    let offline = settings.daemon.offline;
     let single_parameter_run = settings.mcp.single_parameter_run;
     let spawned = tokio::task::spawn_blocking(move || {
-        daemon_spawn::spawn_daemon(&service_name, timeout, single_parameter_run)
+        daemon_spawn::spawn_daemon(&service_name, timeout, single_parameter_run, offline)
     })
     .await
     .context("daemon launch worker failed")?;
@@ -109,7 +111,7 @@ pub(crate) async fn start_locked(settings: &Settings) -> Result<bool> {
     {
         return Err(error);
     }
-    if client::probe(settings).await? {
+    if client::probe(settings).await?.is_some() {
         return Ok(true);
     }
     bail!("daemon startup completed without accepting IPC connections")

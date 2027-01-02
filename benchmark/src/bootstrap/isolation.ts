@@ -30,7 +30,7 @@ export function isolate(settings: Settings, state: RunState) {
       ),
     );
     environment.FUNCTERM_DAEMON_SERVICE_NAME = `functerm/benchmark/${randomUUID()}`;
-    environment.FUNCTERM_MCP_HTTP_BIND = "127.0.0.1:0";
+    environment.FUNCTERM_MCP_HTTP_BIND = "127.0.0.1";
     environment.FUNCTERM_SHELL_LOAD_PROFILE = "false";
     environment.FUNCTERM_BENCHMARK_PROCESSING_TIMING = "true";
     const daemon = yield* Effect.acquireRelease(

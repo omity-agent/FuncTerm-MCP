@@ -6,9 +6,15 @@ pub(crate) const READY_STDOUT_ENV: &str = "FUNCTERM_DAEMON_READY_STDOUT";
 pub(crate) const READY_FILE_ENV: &str = "FUNCTERM_DAEMON_READY_FILE";
 #[derive(Deserialize, Serialize)]
 pub(crate) enum StartupReply {
-    Ready { http_address: core::net::SocketAddr },
-    AlreadyRunning { service_name: String },
-    Failed { message: String },
+    Ready {
+        http_address: Option<core::net::SocketAddr>,
+    },
+    AlreadyRunning {
+        service_name: String,
+    },
+    Failed {
+        message: String,
+    },
 }
 pub(crate) struct StartupReporter {
     stdout_enabled: bool,
@@ -21,7 +27,7 @@ impl StartupReporter {
             file: std::env::var_os(READY_FILE_ENV).map(PathBuf::from),
         }
     }
-    pub(crate) fn ready(&mut self, http_address: core::net::SocketAddr) -> Result<()> {
+    pub(crate) fn ready(&mut self, http_address: Option<core::net::SocketAddr>) -> Result<()> {
         self.send(&StartupReply::Ready { http_address })
     }
     pub(crate) fn failed(&mut self, error: &anyhow::Error) {

@@ -76,6 +76,11 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
         CliCommand::Daemon { command } => {
             let mut settings = config::load()?;
             let operation = match command {
+                DaemonCommand::Address => {
+                    let address = crate::runtime::client::http_address(&settings).await?;
+                    println!("{address}");
+                    return Ok(std::process::ExitCode::SUCCESS);
+                }
                 DaemonCommand::Start(options) => {
                     options.apply(&mut settings);
                     service_control::Operation::Start
@@ -95,6 +100,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             print_result(interface::execute(&settings, Request::Close { tab_id: target }).await)
         }
         CliCommand::NewTab {
+            target_device,
             starting_directory,
             starting_shell,
             no_profile,
@@ -103,6 +109,7 @@ pub(crate) async fn run() -> Result<std::process::ExitCode> {
             let settings = config::load()?;
             let request = Request::new_tab(
                 alloc::sync::Arc::new(EnvironmentSnapshot::capture()),
+                target_device.as_deref(),
                 starting_directory.as_deref(),
                 starting_shell,
                 settings.shell.load_profile && !no_profile,

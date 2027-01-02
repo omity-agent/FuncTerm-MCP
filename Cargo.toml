@@ -125,6 +125,11 @@ futures-util = { version = "*", default-features = false, features = [
     "alloc",
     "sink",
 ] }
+hyper = { version = "*", features = ["client", "http1"] }
+hyper-util = { version = "*", features = ["tokio"] }
+if-addrs = { git = "https://github.com/messense/if-addrs" }
+ipnet = "*"
+socket2 = "*"
 humantime = { git = "https://github.com/chronotope/humantime" }
 image = { version = "*", default-features = false, features = [
     "bmp",
@@ -135,6 +140,7 @@ interprocess = { git = "https://github.com/kotauskas/interprocess", features = [
     "tokio",
 ] }
 itertools = "*"
+mdns-sd = { git = "https://github.com/keepsimple1/mdns-sd" }
 mimalloc = { git = "https://github.com/microsoft/mimalloc", default-features = false, features = [
     "opt_arch",
 ] }

@@ -35,6 +35,7 @@ pub(crate) enum Request {
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub(crate) struct Restart {
+    pub(crate) offline: bool,
     pub(crate) single_parameter_run: bool,
 }
 #[derive(Serialize, Deserialize)]

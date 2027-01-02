@@ -1,4 +1,5 @@
 mod administration;
+mod connectivity;
 #[cfg(windows)]
 mod identity_boundary;
 #[cfg(windows)]

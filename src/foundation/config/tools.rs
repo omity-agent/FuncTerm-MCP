@@ -26,7 +26,7 @@ pub(crate) struct ToolDescription {
 }
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct HttpSettings {
-    pub(crate) bind_address: core::net::SocketAddr,
+    pub(crate) bind_address: core::net::IpAddr,
     pub(crate) path: String,
     pub(crate) allowed_hosts: Vec<String>,
     pub(crate) allowed_origins: Vec<String>,

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 #[derive(Serialize)]
 enum ProbeRequest {
-    Ping,
+    Ping { require_offline: bool },
 }
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 enum ProbeResponse {
@@ -16,7 +16,9 @@ enum ProbeResponse {
 }
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 enum ProbePayload {
-    Pong,
+    Pong {
+        http_address: Option<core::net::SocketAddr>,
+    },
 }
 #[tokio::test]
 async fn ipc_preserves_fragmented_and_pipelined_frames() {
@@ -30,7 +32,7 @@ async fn ipc_preserves_fragmented_and_pipelined_frames() {
         stream.write_all(&frame).await.unwrap();
     }
     for _ in 0_usize..4 {
-        assert_pong(&mut stream).await;
+        assert_pong(&mut stream, &guard).await;
     }
     drop(guard);
 }
@@ -51,11 +53,14 @@ async fn incomplete_and_oversized_ipc_frames_do_not_block_other_clients() {
     );
     let mut healthy = connect(&guard).await;
     healthy.write_all(&ping_frame()).await.unwrap();
-    assert_pong(&mut healthy).await;
+    assert_pong(&mut healthy, &guard).await;
     drop(guard);
 }
 fn ping_frame() -> Vec<u8> {
-    let body = rmp_serde::to_vec(&ProbeRequest::Ping).unwrap();
+    let body = rmp_serde::to_vec(&ProbeRequest::Ping {
+        require_offline: false,
+    })
+    .unwrap();
     let header = u32::try_from(body.len()).unwrap().to_be_bytes();
     [header.as_slice(), &body].concat()
 }
@@ -67,7 +72,7 @@ async fn connect(guard: &TestGuard) -> LocalSocketStream {
     let name = socket.as_str().to_ns_name::<GenericNamespaced>().unwrap();
     LocalSocketStream::connect(name).await.unwrap()
 }
-async fn assert_pong(stream: &mut LocalSocketStream) {
+async fn assert_pong(stream: &mut LocalSocketStream, guard: &TestGuard) {
     let reply = async {
         let length = stream.read_u32().await.unwrap();
         let mut body = vec![0; usize::try_from(length).unwrap()];
@@ -80,7 +85,9 @@ async fn assert_pong(stream: &mut LocalSocketStream) {
     assert_eq!(
         response,
         ProbeResponse::Ok {
-            payload: ProbePayload::Pong,
+            payload: ProbePayload::Pong {
+                http_address: Some(guard.http_address().parse().unwrap())
+            },
             processing: None,
         }
     );

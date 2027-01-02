@@ -85,7 +85,7 @@ use super::{
 impl Payload {
     pub(crate) fn into_plain_text(self) -> String {
         match self {
-            Self::Pong => element("PONG", ""),
+            Self::Pong { http_address: _ } => element("PONG", ""),
             Self::ShutdownComplete => element("DAEMON_STOPPED", ""),
             Self::TabCreated { tab_id } => tab_created_plain_text(&tab_id),
             Self::TabClosed { tab_id } => element("TAB_CLOSED", &tab_id),

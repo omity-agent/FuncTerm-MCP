@@ -1,6 +1,7 @@
 use super::McpServer;
 use crate::foundation::config::Settings;
 use crate::runtime::daemon::dispatch::Dispatcher;
+use crate::runtime::daemon::lan;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use axum::{
@@ -11,31 +12,26 @@ use axum::{
     middleware::{self, Next},
     response::Response,
 };
-use core::net::SocketAddr;
 use futures_util::{StreamExt as _, stream};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
-use tokio::{net::TcpListener, task::JoinHandle};
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 pub(crate) struct HttpServer {
-    address: SocketAddr,
     cancellation: CancellationToken,
     responses: TaskTracker,
     task: Option<JoinHandle<()>>,
 }
 impl HttpServer {
-    pub(crate) async fn bind(settings: Settings, dispatcher: Arc<Dispatcher>) -> Result<Self> {
+    pub(crate) fn serve(
+        listener: lan::LocalListener,
+        settings: Settings,
+        dispatcher: Arc<Dispatcher>,
+    ) -> Result<Self> {
+        let address = listener.address;
         let http = &settings.mcp.http;
-        let listener = TcpListener::bind(http.bind_address)
-            .await
-            .with_context(|| {
-                format!("failed to bind MCP HTTP listener at {}", http.bind_address)
-            })?;
-        let address = listener
-            .local_addr()
-            .context("failed to read MCP HTTP address")?;
         let cancellation = CancellationToken::new();
         let config = StreamableHttpServerConfig::default()
             .with_allowed_hosts(http.allowed_hosts.clone())
@@ -50,17 +46,23 @@ impl HttpServer {
         let path = http.path.clone();
         let fix_privilege = http.fix_privilege;
         let output_mode = http.output_mode;
-        let handler = McpServer::new(settings, fix_privilege, output_mode, Some(dispatcher))?;
+        let handler = McpServer::new(
+            settings,
+            fix_privilege,
+            output_mode,
+            Some(Arc::clone(&dispatcher)),
+        )?;
+        let peers = lan::router(Arc::clone(&handler.settings), dispatcher)?;
         let service =
             StreamableHttpService::new(move || Ok(handler.clone()), Arc::new(sessions), config);
         let responses = TaskTracker::new();
-        let router =
-            Router::new()
-                .route_service(&path, service)
-                .layer(middleware::from_fn_with_state(
-                    responses.clone(),
-                    track_response,
-                ));
+        let router = Router::new()
+            .route_service(&path, service)
+            .merge(peers)
+            .layer(middleware::from_fn_with_state(
+                responses.clone(),
+                track_response,
+            ));
         let shutdown = cancellation.clone();
         let task = tokio::spawn(async move {
             axum::serve(listener, router)
@@ -69,14 +71,10 @@ impl HttpServer {
         });
         tracing::info!(%address, %path, "MCP HTTP listener ready");
         Ok(Self {
-            address,
             cancellation,
             responses,
             task: Some(task),
         })
-    }
-    pub(crate) const fn address(&self) -> SocketAddr {
-        self.address
     }
     pub(crate) async fn failure(&mut self) -> anyhow::Error {
         let Some(task) = self.task.as_mut() else {
