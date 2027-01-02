@@ -1,10 +1,12 @@
 use super::resource_alerts::ResourceMonitor;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{Payload, Request, RequestRejected};
+use crate::runtime::protocol::{
+    Failure, Payload, Request, RequestKind, RequestRejected, RuntimeFailure,
+};
 use crate::session::Manager;
 use alloc::sync::Arc;
 use anyhow::{Result, bail};
-use core::net::IpAddr;
+
 pub(crate) struct Dispatcher {
     pub(super) remote: super::lan::Client,
     manager: Arc<Manager>,
@@ -29,13 +31,52 @@ impl Dispatcher {
         let (sessions, discovery) = tokio::join!(self.manager.shutdown(), self.remote.shutdown());
         sessions.and(discovery)
     }
-    pub(crate) async fn execute(&self, mut request: Request) -> Result<Payload> {
-        if let Some(target_device) = request.take_target()?
-            && let Some(destination) = self.remote.destination(target_device).await?
-        {
-            return self.remote.forward(destination, request).await;
-        }
-        self.local(request).await
+    pub(crate) async fn execute(&self, request: Request) -> Result<Payload, Failure> {
+        let kind = RequestKind::from(&request);
+        self.route(request)
+            .await
+            .map_err(|error| Failure::capture(&error, RuntimeFailure::Request(kind)))
+    }
+    async fn route(&self, mut request: Request) -> Result<Payload> {
+        let tabs = &self.manager.tabs;
+        #[expect(
+            clippy::pattern_type_mismatch,
+            reason = "take the target without copying the request body"
+        )]
+        let destination = match &mut request {
+            Request::NewTab {
+                target_device,
+                spec: _,
+            } => match target_device.take() {
+                Some(ip) => self.remote.destination(ip).await?,
+                None => None,
+            },
+            Request::Close { tab_id }
+            | Request::Run {
+                tab_id,
+                command: _,
+                separate_output: _,
+                wait_timeout: _,
+            }
+            | Request::ManualWrite {
+                tab_id,
+                input: _,
+                wait_timeout: _,
+            } => tabs.remote_tab(tab_id),
+            Request::View {
+                id,
+                wait_timeout: _,
+                start_token: _,
+            } => tabs.remote_view(id),
+            Request::Ping { require_offline: _ } | Request::Shutdown => None,
+        };
+        let Some(peer) = destination else {
+            return self.local(request).await;
+        };
+        let payload = self.remote.forward(&peer, request).await?;
+        tabs.track_remote(&payload, peer)
+            .map_err(|error| error.context(RuntimeFailure::PeerResponse))?;
+        Ok(payload)
     }
     pub(super) async fn local(&self, request: Request) -> Result<Payload> {
         let manager = &self.manager;
@@ -94,46 +135,5 @@ impl Dispatcher {
             resources.annotate(&mut payload);
         }
         Ok(payload)
-    }
-}
-
-impl Request {
-    #[expect(
-        clippy::pattern_type_mismatch,
-        reason = "strip the device suffix in place without cloning the request"
-    )]
-    fn take_target(&mut self) -> Result<Option<IpAddr>> {
-        let id = match self {
-            Self::Ping { require_offline: _ } | Self::Shutdown => return Ok(None),
-            Self::NewTab {
-                target_device,
-                spec: _,
-            } => return Ok(target_device.take()),
-            Self::Close { tab_id }
-            | Self::Run {
-                tab_id,
-                command: _,
-                separate_output: _,
-                wait_timeout: _,
-            }
-            | Self::ManualWrite {
-                tab_id,
-                input: _,
-                wait_timeout: _,
-            } => tab_id,
-            Self::View {
-                id,
-                wait_timeout: _,
-                start_token: _,
-            } => id,
-        };
-        let Some((local, suffix)) = id.split_once('@') else {
-            return Ok(None);
-        };
-        let target_device = suffix
-            .parse::<IpAddr>()
-            .map_err(|_error| RequestRejected::new("invalid remote ID"))?;
-        id.truncate(local.len());
-        Ok(Some(target_device))
     }
 }

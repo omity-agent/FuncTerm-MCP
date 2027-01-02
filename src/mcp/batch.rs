@@ -4,6 +4,8 @@ use super::{
     output,
 };
 use crate::runtime::client::DaemonClient;
+use crate::runtime::protocol::{Failure, RuntimeFailure};
+use anyhow::Context as _;
 use core::time::Duration;
 use rmcp::{
     ErrorData,
@@ -41,6 +43,7 @@ impl McpServer {
             Some(
                 DaemonClient::connect_or_start(&self.settings)
                     .await
+                    .context(RuntimeFailure::Connect)
                     .map_err(super::internal_error)?,
             )
         } else {
@@ -53,11 +56,16 @@ impl McpServer {
                 let prepare = request?;
                 let value = || prepare(budget.saturating_sub(started.elapsed()));
                 let payload = if let Some(dispatcher) = self.dispatcher.as_ref() {
-                    dispatcher.execute(value()).await?
+                    dispatcher
+                        .execute(value())
+                        .await
+                        .map_err(Failure::into_error)?
                 } else {
                     let mut connection = match client {
                         Some(initial) => initial,
-                        None => DaemonClient::connect(&self.settings).await?,
+                        None => DaemonClient::connect(&self.settings)
+                            .await
+                            .context(RuntimeFailure::Connect)?,
                     };
                     connection.call(value()).await?
                 };

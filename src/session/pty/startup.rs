@@ -1,4 +1,5 @@
 use super::ShellSession;
+use crate::runtime::protocol::RuntimeFailure;
 use crate::runtime::{protocol::time_consumption, wait_until};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail, ensure};
@@ -12,7 +13,7 @@ pub(in crate::session) struct PendingShell {
     pub(super) session: ShellSession,
     pub(super) exited: CancellationToken,
     pub(super) executable: String,
-    pub(super) shell: &'static str,
+    pub(super) shell: crate::shell::ShellChoice,
     pub(super) shim_dir: PathBuf,
     pub(super) launch: Instant,
     pub(super) prepared: Duration,
@@ -42,11 +43,11 @@ impl PendingShell {
     ) -> Result<Arc<ShellSession>> {
         ensure!(!stopping.is_cancelled(), "Tab startup cancelled");
         self.verify(published?)
-            .with_context(|| format!("failed to initialize {} at {}", self.shell, self.executable))
+            .with_context(|| format!("failed to initialize {} at {}", self.shell.display_name(), self.executable))
             .inspect_err(|_error| tracing::debug!(shim_dir = %self.shim_dir.display(), "shell initialization failed"))?;
         tracing::debug!(
             "FTLAUNCH {} {} {} {} {}",
-            self.shell,
+            self.shell.display_name(),
             self.prepared.as_micros(),
             self.resolved
                 .checked_sub(self.prepared)
@@ -65,21 +66,15 @@ impl PendingShell {
     fn verify(&self, published: bool) -> Result<()> {
         let screen = &self.session.screen;
         if let Some(status) = self.session.exit_code()? {
-            bail!(
-                "shell exited during startup with status {status}; screen: {}",
-                screen.contents().text.trim()
-            );
+            bail!(RuntimeFailure::Exited(self.shell, status));
         }
         ensure!(
             !screen.closed_during_startup()?,
-            "shell terminal closed during startup; screen: {}",
-            screen.contents().text.trim()
+            RuntimeFailure::Closed(self.shell)
         );
         ensure!(
             published,
-            "shell did not report startup readiness within {:?}; screen: {}",
-            self.session.command_start_timeout,
-            screen.contents().text.trim()
+            RuntimeFailure::Readiness(self.shell, self.session.command_start_timeout)
         );
         Ok(())
     }

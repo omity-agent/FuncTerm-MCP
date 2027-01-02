@@ -1,4 +1,7 @@
-use super::{Dispatcher, ENDPOINT, INSTANCE, Launch, MIME, Request, RequestRejected, Settings};
+use super::{
+    Dispatcher, ENDPOINT, Failure, INSTANCE, Launch, MIME, Request, RequestKind, RuntimeFailure,
+    Settings,
+};
 use alloc::sync::Arc;
 use anyhow::{Result, bail};
 use axum::{
@@ -76,13 +79,12 @@ async fn handle(
     let action = incoming
         .receive(&service.settings)
         .map_err(|_error| StatusCode::BAD_REQUEST)?;
-    let result = service.dispatcher.local(action).await.map_err(|error| {
-        if let Some(rejected) = error.downcast_ref::<RequestRejected>() {
-            return rejected.to_string();
-        }
-        tracing::error!(%error, "remote tab request failed");
-        "remote daemon could not complete the request".to_owned()
-    });
+    let kind = RequestKind::from(&action);
+    let result = service
+        .dispatcher
+        .local(action)
+        .await
+        .map_err(|error| Failure::capture(&error, RuntimeFailure::Request(kind)));
     rmp_serde::to_vec(&result).map_err(|error| {
         tracing::error!(%error, "cannot encode remote response");
         StatusCode::INTERNAL_SERVER_ERROR

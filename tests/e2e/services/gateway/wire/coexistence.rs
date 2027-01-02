@@ -84,7 +84,7 @@ fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
                 assert_field(
                     &response,
                     "/error/message",
-                    "FuncTerm could not complete the tool call",
+                    "Zsh is unavailable: no usable executable was found",
                 );
             }
         }

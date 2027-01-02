@@ -1,4 +1,4 @@
-use super::{ManagedCommand, SessionEnd, SettledCommand};
+use super::{ManagedCommand, RuntimeFailure, SessionEnd, SettledCommand};
 use crate::foundation::contract::CommandReport;
 use crate::runtime::protocol::EndReason;
 use alloc::sync::Arc;
@@ -11,9 +11,7 @@ pub(super) enum Completion {
 impl ManagedCommand {
     pub(in crate::session) fn view(&self) -> Result<Arc<SettledCommand>> {
         if let Some(outcome) = self.outcome.get() {
-            return outcome
-                .clone()
-                .map_err(|message| anyhow::anyhow!("{message}"));
+            return outcome.clone().map_err(Into::into);
         }
         Ok(Arc::new(SettledCommand {
             reason: EndReason::WaitTimeout,
@@ -40,18 +38,16 @@ impl ManagedCommand {
             EndReason::CommandEnded
         } else {
             view.exit_code = Some(1_i32);
-            let (reason, note) = if matches!(completion, Completion::Ended(SessionEnd::Closed, _)) {
-                (EndReason::TabClosed, "Tab was closed")
+            let (reason, note) = if let Completion::Ended(SessionEnd::Failed(fault), _) = completion
+            {
+                (EndReason::CommandFailed(fault), fault.to_string())
             } else {
-                (
-                    EndReason::CommandFailed,
-                    "FuncTerm could not complete the command",
-                )
+                (EndReason::TabClosed, "Tab was closed".to_owned())
             };
             if !view.note.is_empty() {
                 view.note.insert(0, '\n');
             }
-            view.note.insert_str(0, note);
+            view.note.insert_str(0, &note);
             reason
         };
         view.finished = true;
@@ -68,7 +64,11 @@ impl ManagedCommand {
         Ok(())
     }
     pub(super) fn mark_unavailable(&self, error: &anyhow::Error) {
-        if self.outcome.set(Err(format!("{error:#}"))).is_ok() {
+        if self
+            .outcome
+            .set(Err(RuntimeFailure::classify(error, RuntimeFailure::Output)))
+            .is_ok()
+        {
             self.settled.cancel();
         }
     }

@@ -14,7 +14,9 @@ use core::time::Duration;
 use scopeguard::{ScopeGuard, guard};
 impl TabOperation {
     fn abort(&mut self, session: &ShellSession) {
-        if let Err(cleanup) = self.end_session(session, SessionEnd::Failed) {
+        if let Err(cleanup) =
+            self.end_session(session, SessionEnd::Failed(super::RuntimeFailure::Input))
+        {
             tracing::error!("failed to close the Tab after input delivery failed");
             tracing::debug!(
                 error = format!("{cleanup:#}"),

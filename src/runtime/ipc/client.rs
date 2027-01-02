@@ -1,6 +1,6 @@
 use super::endpoint::ClientConnection;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{Payload, Request, RequestKind, RequestRejected, Response};
+use crate::runtime::protocol::{Payload, Request, RequestKind, Response, RuntimeFailure};
 use anyhow::{Context as _, Result};
 use std::io;
 pub(crate) struct DaemonClient {
@@ -34,23 +34,24 @@ impl DaemonClient {
     }
     pub(crate) async fn call(&mut self, request: Request) -> Result<Payload> {
         let kind = RequestKind::from(&request);
-        self.stream.send(request).await?;
-        let response = self.stream.receive().await?;
+        self.stream
+            .send(request)
+            .await
+            .context(RuntimeFailure::Transport(kind))?;
+        let response = self
+            .stream
+            .receive()
+            .await
+            .context(RuntimeFailure::Transport(kind))?;
         let (result, processing) = match response {
             Response::Ok {
                 payload,
                 processing,
             } => (payload.ensure_matches(kind), processing),
-            Response::Rejected {
-                message,
+            Response::Failed {
+                failure,
                 processing,
-            } => (Err(RequestRejected::new(message).into()), processing),
-            Response::Failed { processing } => (
-                Err(anyhow::anyhow!(
-                    "daemon could not complete the {kind} request"
-                )),
-                processing,
-            ),
+            } => (Err(failure.into_error()), processing),
         };
         if let Some(measurement) = processing {
             measurement.merge_current()?;

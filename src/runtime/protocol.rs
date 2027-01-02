@@ -1,6 +1,13 @@
 use crate::shell::ShellChoice;
 use alloc::sync::Arc;
+mod failure;
 mod media;
+pub(crate) use failure::{Failure, RuntimeFailure};
+
+pub(crate) struct Peer {
+    pub(crate) address: core::net::SocketAddr,
+    pub(crate) instance: String,
+}
 use crate::foundation::filesystem::StartingDirectory;
 use core::num::NonZeroUsize;
 use core::time::Duration;
@@ -13,7 +20,7 @@ pub(crate) use crate::foundation::RequestRejected;
 pub(crate) use crate::foundation::environment::{EnvironmentSnapshot, environment_name_equals};
 pub(crate) use presentation::{CommandPresentation, ShellPresentation};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, strum::EnumDiscriminants)]
-#[strum_discriminants(name(RequestKind), derive(strum::Display))]
+#[strum_discriminants(name(RequestKind), derive(strum::Display, Deserialize, Serialize))]
 #[strum_discriminants(strum(serialize_all = "kebab-case"))]
 pub(crate) enum Request<T = TabSpec> {
     Ping {
@@ -55,11 +62,8 @@ pub(crate) enum Response {
         payload: Box<Payload>,
         processing: Option<time_consumption::ProcessingTime>,
     },
-    Rejected {
-        message: String,
-        processing: Option<time_consumption::ProcessingTime>,
-    },
     Failed {
+        failure: Failure,
         processing: Option<time_consumption::ProcessingTime>,
     },
 }
@@ -91,7 +95,7 @@ pub(crate) enum EndReason {
     CommandEnded,
     WaitTimeout,
     TabClosed,
-    CommandFailed,
+    CommandFailed(RuntimeFailure),
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct ShellView {

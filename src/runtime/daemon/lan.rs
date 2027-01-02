@@ -6,7 +6,9 @@ mod subnet;
 
 use super::dispatch::Dispatcher;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{Payload, Request, RequestKind, RequestRejected};
+use crate::runtime::protocol::{
+    Failure, Payload, Peer, Request, RequestKind, RequestRejected, RuntimeFailure,
+};
 use anyhow::{Context as _, Result, ensure};
 use axum::{
     body::{Body, to_bytes},
@@ -22,7 +24,7 @@ use tokio::net::TcpStream;
 const ENDPOINT: &str = "/functerm/tabs";
 const INSTANCE: &str = "x-functerm-instance";
 const MIME: &str = "application/msgpack";
-type Reply = Result<Payload, String>;
+type Reply = Result<Payload, Failure>;
 
 pub(super) struct Client {
     pub(super) http_address: Option<SocketAddr>,
@@ -71,18 +73,15 @@ impl Client {
         Ok(())
     }
 
-    pub(super) async fn forward(
-        &self,
-        (address, instance): (SocketAddr, String),
-        request: Request,
-    ) -> Result<Payload> {
+    pub(super) async fn forward(&self, peer: &Peer, request: Request) -> Result<Payload> {
+        let address = peer.address;
         let kind = RequestKind::from(&request);
         let timeout = self
             .timeout
             .checked_add(request.wait_budget())
             .ok_or_else(|| RequestRejected::new("remote timeout overflow"))?;
         let outbound = request.map_tab(|spec| Ok(Launch::from(spec)))?;
-        let reply = tokio::time::timeout(timeout, self.exchange(address, &instance, outbound))
+        let reply = tokio::time::timeout(timeout, self.exchange(address, &peer.instance, outbound))
             .await
             .map_err(|_elapsed| RequestRejected::new(format!("request to {address} timed out")))?
             .map_err(|error| {
@@ -90,9 +89,10 @@ impl Client {
                     "cannot contact FuncTerm Daemon at {address}: {error:#}"
                 ))
             })?;
-        let mut payload = reply.map_err(RequestRejected::new)?.ensure_matches(kind)?;
-        payload.qualify(address.ip())?;
-        Ok(payload)
+        reply
+            .map_err(Failure::into_error)?
+            .ensure_matches(kind)
+            .context(RuntimeFailure::PeerResponse)
     }
 
     async fn exchange(

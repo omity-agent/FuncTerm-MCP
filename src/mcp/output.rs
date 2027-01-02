@@ -1,6 +1,6 @@
 use super::collection::EntryResult;
 use crate::runtime::protocol::{
-    CommandPresentation, EndReason, Payload, ShellPresentation, ViewResult,
+    CommandPresentation, EndReason, Payload, RuntimeFailure, ShellPresentation, ViewResult,
     format::{Document, command_document, tab_created_plain_text, tab_document},
 };
 use anyhow::{Result, bail, ensure};
@@ -23,10 +23,12 @@ pub(super) fn processing(
     }
     Ok(result.into())
 }
-pub(super) fn internal_error(error: impl core::fmt::Display) -> rmcp::ErrorData {
-    tracing::error!("MCP runtime failed to complete the tool call");
+pub(super) fn internal_error(source: impl Into<anyhow::Error>) -> rmcp::ErrorData {
+    let error = source.into();
+    let fault = RuntimeFailure::classify(&error, RuntimeFailure::Presentation);
+    tracing::error!(%fault, "MCP runtime failure");
     tracing::debug!(error = format!("{error:#}"), "MCP runtime failure details");
-    rmcp::ErrorData::internal_error("FuncTerm could not complete the tool call", None)
+    rmcp::ErrorData::internal_error(fault.to_string(), None)
 }
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(super) struct NewTabOutput<'payload> {
@@ -96,10 +98,9 @@ pub(super) fn present(payload: Payload) -> Result<EntryOutput> {
             note,
             end_reason,
         } => {
-            ensure!(
-                end_reason != EndReason::CommandFailed,
-                "command was stopped after a runtime failure"
-            );
+            if let EndReason::CommandFailed(fault) = end_reason {
+                bail!(fault);
+            }
             ensure!(include_alive || id.is_some(), "expected a Tab view");
             let status = shell.presentation(include_alive);
             let doc = command_document(&status, &command, &note, id.as_deref());

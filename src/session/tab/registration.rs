@@ -1,7 +1,7 @@
 use super::Tab;
-use crate::runtime::protocol::RequestRejected;
+use crate::runtime::protocol::{Failure, RequestRejected, RuntimeFailure};
 use alloc::sync::Arc;
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -10,8 +10,7 @@ enum State {
     Starting(CancellationToken),
     Ready(Arc<Tab>),
     Cancelled,
-    Rejected(String),
-    Failed,
+    Failed(Failure),
 }
 
 pub(in crate::session) struct Registration(watch::Sender<State>);
@@ -25,18 +24,16 @@ impl Registration {
         (Self(sender), TabHandle(receiver))
     }
 
-    pub(in crate::session) fn complete(self, id: &str, result: Result<Arc<Tab>>, cancelled: bool) {
+    pub(in crate::session) fn complete(
+        self,
+        shell: crate::shell::ShellChoice,
+        result: Result<Arc<Tab>>,
+        cancelled: bool,
+    ) {
         let outcome = match result {
             Ok(tab) => State::Ready(tab),
             Err(_error) if cancelled => State::Cancelled,
-            Err(error) => match error.downcast::<RequestRejected>() {
-                Ok(RequestRejected(message)) => State::Rejected(message),
-                Err(failure) => {
-                    tracing::error!(%id, "Tab startup failed");
-                    tracing::debug!(%id, error = format!("{failure:#}"), "Tab startup failure details");
-                    State::Failed
-                }
-            },
+            Err(error) => State::Failed(Failure::capture(&error, RuntimeFailure::Launch(shell))),
         };
         self.0.send_replace(outcome);
     }
@@ -77,8 +74,7 @@ impl TabHandle {
                 }
                 State::Ready(tab) => return Ok(Some(tab)),
                 State::Cancelled => return Ok(None),
-                State::Rejected(message) => return Err(RequestRejected::new(message).into()),
-                State::Failed => bail!("Tab startup failed"),
+                State::Failed(failure) => return Err(failure.into_error()),
             }
             self.0
                 .changed()

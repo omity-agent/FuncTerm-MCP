@@ -84,8 +84,9 @@ impl Manager {
         let tab_id = id.clone();
         let manager = Arc::clone(self);
         self.startups.spawn(async move {
+            let shell = spec.starting_shell;
             let result = manager.launch_tab(&tab_id, spec, &stopping).await;
-            registration.complete(&tab_id, result, stopping.is_cancelled());
+            registration.complete(shell, result, stopping.is_cancelled());
         });
         Ok(id)
     }

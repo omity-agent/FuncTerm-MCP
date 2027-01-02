@@ -65,9 +65,7 @@ fn parse_metadata(fields: &str) -> Result<(&str, Option<f64>)> {
     let mut values = fields.split_terminator(';').map(str::trim);
     let tab_id = values.next().context("expected a tab_id value")?;
     ensure!(
-        !tab_id.is_empty()
-            && !tab_id.contains(char::is_whitespace)
-            && !tab_id.split('@').next().unwrap().contains(':'),
+        !tab_id.is_empty() && !tab_id.contains(char::is_whitespace) && !tab_id.contains(':'),
         "expected a tab_id value"
     );
     let timeout = values

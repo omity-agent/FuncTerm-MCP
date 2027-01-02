@@ -47,7 +47,7 @@ impl TabOperation {
         let end = match session.exit_code()? {
             Some(code) => SessionEnd::Exited(code),
             None if exited => bail!("shell exit was observed without an exit status"),
-            None => SessionEnd::Failed,
+            None => SessionEnd::Failed(crate::runtime::protocol::RuntimeFailure::Supervision),
         };
         self.end_session(&session, end)
     }

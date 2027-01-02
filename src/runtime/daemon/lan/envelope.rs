@@ -1,10 +1,8 @@
 use crate::foundation::{config::Settings, filesystem::StartingDirectory};
-use crate::runtime::protocol::{EnvironmentSnapshot, Payload, Request, TabSpec};
+use crate::runtime::protocol::{EnvironmentSnapshot, Request, TabSpec};
 use crate::shell::ShellChoice;
 use alloc::sync::Arc;
 use anyhow::{Result, bail};
-use core::fmt::Write as _;
-use core::net::IpAddr;
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -138,29 +136,5 @@ impl Request {
             | Self::Ping { require_offline: _ }
             | Self::Shutdown => Duration::ZERO,
         }
-    }
-}
-
-impl Payload {
-    #[expect(
-        clippy::pattern_type_mismatch,
-        reason = "append the device suffix without cloning the response"
-    )]
-    pub(super) fn qualify(&mut self, target_device: IpAddr) -> Result<()> {
-        let id = match self {
-            Self::TabCreated { tab_id } | Self::TabClosed { tab_id } => tab_id,
-            Self::CommandAccepted {
-                command_id,
-                view: _,
-            } => command_id,
-            Self::KeyboardWritten { view: _ } | Self::View(_) => return Ok(()),
-            Self::Pong { http_address: _ } | Self::ShutdownComplete => {
-                bail!("unexpected daemon control response")
-            }
-        };
-        anyhow::ensure!(!id.contains('@'), "invalid remote ID");
-
-        write!(id, "@{target_device}")?;
-        Ok(())
     }
 }

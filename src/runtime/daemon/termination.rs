@@ -40,7 +40,17 @@ pub(super) async fn finish(
         Ok(Shutdown::External(mut connection)) => {
             let completion = cleanup(dispatcher, http, &mut workers, timeout, false).await;
             let response = response_from(
-                completion.as_ref().map(|&()| Payload::ShutdownComplete),
+                completion
+                    .as_ref()
+                    .map(|&()| Payload::ShutdownComplete)
+                    .map_err(|error| {
+                        super::Failure::capture(
+                            error,
+                            crate::runtime::protocol::RuntimeFailure::Request(
+                                super::RequestKind::Shutdown,
+                            ),
+                        )
+                    }),
                 None,
             );
             let sent = connection.send(response).await;

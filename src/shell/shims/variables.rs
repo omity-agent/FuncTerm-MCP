@@ -33,7 +33,9 @@ pub(crate) fn environment(
             choice, candidates, &inherited, cwd, identity,
         )
     };
-    let executable = resolve(current_shell)?;
+    let executable = resolve(current_shell).context(
+        crate::runtime::protocol::RuntimeFailure::Unavailable(current_shell),
+    )?;
     let current_exe = std::env::current_exe().context("failed to resolve current executable")?;
     let inherited_shim = inherited.value(SHIM_DIR_ENV);
     let path = prepend_path(shim_dir, inherited.value(PATH_ENV), inherited_shim)?;

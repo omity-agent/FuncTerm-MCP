@@ -2,7 +2,7 @@ use super::super::{
     pty::ShellSession,
     tab::{Tab, TabOperation},
 };
-use super::{ManagedCommand, completion::Completion};
+use super::{ManagedCommand, RuntimeFailure, completion::Completion};
 use crate::foundation::contract::CommandReport;
 use crate::session::control::Hub;
 use crate::terminal::{ShellPrompt, Terminal};
@@ -12,7 +12,7 @@ use anyhow::Result;
 pub(in crate::session) enum SessionEnd {
     Closed,
     Exited(i32),
-    Failed,
+    Failed(RuntimeFailure),
 }
 pub(super) async fn wait_for_resumption(
     command: &ManagedCommand,
@@ -76,7 +76,7 @@ impl TabOperation {
     ) -> Result<()> {
         let hub = &session.control.hub;
         let report = match end {
-            SessionEnd::Failed => None,
+            SessionEnd::Failed(_) => None,
             SessionEnd::Exited(_) | SessionEnd::Closed => hub.report(command),
         };
         let settled = command.settle(self, Completion::Ended(end, report));
@@ -104,12 +104,13 @@ impl Tab {
     pub(in crate::session) async fn stop_after_failure(
         self: &Arc<Self>,
         command: Arc<ManagedCommand>,
+        fault: RuntimeFailure,
     ) -> Result<()> {
         self.with_operation(move |tab| {
             if let Some(session) = tab.active_session()?
                 && session.control.hub.holds_command(&command)
             {
-                tab.end_session(&session, SessionEnd::Failed)?;
+                tab.end_session(&session, SessionEnd::Failed(fault))?;
             }
             Ok(())
         })

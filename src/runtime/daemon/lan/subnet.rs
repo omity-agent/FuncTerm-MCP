@@ -1,4 +1,5 @@
-use crate::foundation::RequestRejected;
+use crate::runtime::protocol::{Peer, RequestRejected};
+use alloc::sync::Arc;
 use anyhow::{Context as _, Result, bail};
 use axum::serve::Listener;
 use core::net::{IpAddr, SocketAddr};
@@ -114,7 +115,7 @@ impl super::Client {
     pub(in crate::runtime::daemon) async fn destination(
         &self,
         target: IpAddr,
-    ) -> Result<Option<(SocketAddr, String)>> {
+    ) -> Result<Option<Arc<Peer>>> {
         let ip = target.to_canonical();
         if ip.is_loopback() {
             return Ok(None);
@@ -148,6 +149,9 @@ impl super::Client {
         }
         let (port, instance) = self.discover(ip, local).await?;
         destination.set_port(port);
-        Ok(Some((destination, instance)))
+        Ok(Some(Arc::new(Peer {
+            address: destination,
+            instance,
+        })))
     }
 }

@@ -168,7 +168,7 @@ impl ShellLauncher {
             session,
             exited,
             executable,
-            shell: starting_shell.canonical_name(),
+            shell: starting_shell,
             shim_dir,
             launch,
             prepared,

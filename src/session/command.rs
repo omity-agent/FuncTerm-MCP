@@ -10,12 +10,12 @@ use crate::foundation::contract::CommandReport;
 mod snapshot;
 use self::snapshot::{Captured, CommandSnapshot};
 use crate::output::OutputStore;
-use crate::runtime::protocol::EndReason;
+use crate::runtime::protocol::{EndReason, RuntimeFailure};
 use crate::session::command::records::CommandRecord;
 use crate::shell::frame::ShellFrame;
 use crate::terminal::CommandCapture;
 use alloc::sync::Arc;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use core::time::Duration;
 use parking_lot::Mutex;
 use std::sync::OnceLock;
@@ -28,7 +28,7 @@ pub(super) struct ManagedCommand {
     started_at: Instant,
     start_timeout: Duration,
     separated: Mutex<Option<SeparatedOutput>>,
-    outcome: OnceLock<Result<Arc<SettledCommand>, String>>,
+    outcome: OnceLock<Result<Arc<SettledCommand>, RuntimeFailure>>,
     pub(super) capture: Arc<CommandCapture>,
     store: Arc<OutputStore>,
 }
@@ -73,9 +73,11 @@ impl ManagedCommand {
     }
     async fn wait_for_start(&self) -> Result<()> {
         ensure!(
-            self.capture.wait_started(self.start_timeout).await?,
-            "shell did not start command within {:?}",
-            self.start_timeout
+            self.capture
+                .wait_started(self.start_timeout)
+                .await
+                .context(RuntimeFailure::Capture)?,
+            RuntimeFailure::CommandTimeout(self.start_timeout)
         );
         Ok(())
     }

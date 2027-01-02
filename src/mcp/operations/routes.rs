@@ -97,7 +97,7 @@ impl McpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let mode = self
             .fix_privilege
-            .ok_or_else(|| internal_error("MCP privilege mode is not fixed"))?;
+            .ok_or_else(|| internal_error(anyhow::anyhow!("MCP privilege mode is not fixed")))?;
         let entries = request
             .tabs
             .into_iter()
@@ -126,7 +126,7 @@ impl McpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let mode = self
             .output_mode
-            .ok_or_else(|| internal_error("MCP output mode is not fixed"))?;
+            .ok_or_else(|| internal_error(anyhow::anyhow!("MCP output mode is not fixed")))?;
         let entries = request
             .commands
             .into_iter()

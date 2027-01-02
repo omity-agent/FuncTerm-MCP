@@ -43,17 +43,12 @@ fn offline_daemon_keeps_local_tabs_without_binding_http() {
         {
             local_tab(&adapter.ip().to_string());
         }
-        for request in [
-            &["new-tab", "--target-device", "192.0.2.1"][..],
-            &["view", "command-example@2001:db8::1"],
-        ] {
-            let response = run_cli(request);
-            assert!(!response.status.success(), "{response:?}");
-            assert!(
-                String::from_utf8_lossy(&response.stderr).contains("offline mode"),
-                "{response:?}"
-            );
-        }
+        let response = run_cli(&["new-tab", "--target-device", "192.0.2.1"]);
+        assert!(!response.status.success(), "{response:?}");
+        assert!(
+            String::from_utf8_lossy(&response.stderr).contains("offline mode"),
+            "{response:?}"
+        );
         assert!(run_cli(&["daemon", "stop"]).status.success());
     }
 }
@@ -90,7 +85,7 @@ fn invalid_and_non_unicast_targets_are_not_local_tabs() {
 
 #[test]
 fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
-    let daemon = locked_with_env(&[("FUNCTERM_MCP_HTTP_BIND", "::1")]);
+    let daemon = locked_with_env(&[("FUNCTERM_MCP_HTTP_BIND", "::1"), ("FUNCTERM_ZSH", "")]);
     let endpoint = format!("http://{}/functerm/tabs", daemon.http_address());
     let client = Client::builder().no_proxy().build().unwrap();
     let identity = client
@@ -119,7 +114,7 @@ fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
         post(&json!("Shutdown")).send().unwrap().status(),
         reqwest::StatusCode::BAD_REQUEST
     );
-    let call = |action: &Value| {
+    let exchange = |action: &Value| {
         let data = post(action)
             .send()
             .unwrap()
@@ -127,10 +122,15 @@ fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
             .unwrap()
             .bytes()
             .unwrap();
-        rmp_serde::from_slice::<Result<Value, String>>(&data)
-            .unwrap()
-            .unwrap()
+        rmp_serde::from_slice::<Result<Value, Value>>(&data).unwrap()
     };
+    let call = |action: &Value| exchange(action).unwrap();
+    let missing = call(&json!({"NewTab":[null,["","zsh",false,false]]}));
+    let failed = missing.pointer("/TabCreated/0").unwrap();
+    let error = exchange(&json!({"View":[failed,[0_u64,0_u32],1_usize]})).unwrap_err();
+    assert_eq!(error, json!({"Runtime":{"Unavailable":"zsh"}}));
+    let unknown = exchange(&json!({"View":["unknown",[0_u64,0_u32],1_usize]})).unwrap_err();
+    assert_eq!(unknown, "unknown id unknown");
     let created = call(&open);
     let tab = created.pointer("/TabCreated/0").unwrap().as_str().unwrap();
     let output = call(&json!({"Run":[tab, "echo PEER_EXECUTION",true,[10_u64,0_u32]]}));
@@ -145,4 +145,6 @@ fn peer_endpoint_runs_tabs_but_does_not_accept_browser_or_lifecycle_requests() {
         "{observed}"
     );
     assert_eq!(call(&json!({"Close":[tab]})), json!({"TabClosed":[tab]}));
+    let archived = call(&json!({"View":[id,[0_u64,0_u32],1_usize]}));
+    assert!(archived.to_string().contains("PEER_EXECUTION"));
 }

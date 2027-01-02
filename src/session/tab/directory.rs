@@ -1,3 +1,4 @@
+mod routes;
 use super::registration::{Registration, TabHandle};
 use super::{BlockingExecutor, Tab, TabSnapshot};
 use crate::output::{OutputRef, OutputStore};
@@ -18,6 +19,7 @@ struct ArchivedTab {
 enum Entry<T, S> {
     Live(T),
     Stored(S),
+    Remote(Arc<crate::runtime::protocol::Peer>),
 }
 pub(crate) struct TabDirectory {
     tabs: DashMap<String, TabEntry>,
@@ -38,6 +40,7 @@ impl TabDirectory {
         match self.require_tab(tab_id)? {
             Entry::Live(tab) => tab.close().await,
             Entry::Stored(_) => Ok(()),
+            Entry::Remote(_) => Err(unknown_tab(tab_id).into()),
         }
     }
     pub(in crate::session) fn reserve(
@@ -97,6 +100,7 @@ impl TabDirectory {
             let store = Arc::clone(&self.store);
             return match entry {
                 Entry::Live(handle) => handle.ready(id).await?.view(wait_timeout, skip).await,
+                Entry::Remote(_) => Err(unknown_tab(id).into()),
                 Entry::Stored(tab) => {
                     self.blocking
                         .run(move |_permit| {
@@ -124,13 +128,16 @@ impl TabDirectory {
                             .await?
                     }
                     Entry::Stored(closed) => closed.shell.clone(),
+                    Entry::Remote(_) => return Err(unknown_tab(&tab_id).into()),
                 };
                 let store = Arc::clone(&self.store);
                 self.blocking
                     .run(move |_permit| result.snapshot.view(shell, result.reason, &store, skip))
                     .await
             }
-            None => Err(RequestRejected::new(format!("unknown id {id}")).into()),
+            Some(Entry::Remote(_)) | None => {
+                Err(RequestRejected::new(format!("unknown id {id}")).into())
+            }
         }
     }
     pub(super) fn active_tabs(&self) -> Vec<Arc<Tab>> {
@@ -138,7 +145,7 @@ impl TabDirectory {
             .iter()
             .filter_map(|entry| match entry.value().clone() {
                 Entry::Live(handle) => handle.active(),
-                Entry::Stored(_) => None,
+                Entry::Remote(_) | Entry::Stored(_) => None,
             })
             .collect()
     }
@@ -146,15 +153,11 @@ impl TabDirectory {
         match self.require_tab(id)? {
             Entry::Live(handle) => handle.ready(id).await,
             Entry::Stored(_) => Err(closed_tab(id).into()),
+            Entry::Remote(_) => Err(unknown_tab(id).into()),
         }
     }
     fn require_tab(&self, tab_id: &str) -> Result<TabEntry> {
-        self.tab(tab_id).ok_or_else(|| {
-            RequestRejected::new(format!(
-                "Unknown Tab ID \"{tab_id}\", The ID does not exist, or the Tab has been reclaimed."
-            ))
-            .into()
-        })
+        self.tab(tab_id).ok_or_else(|| unknown_tab(tab_id).into())
     }
     fn tab(&self, id: &str) -> Option<TabEntry> {
         self.tabs.get(id).map(|entry| entry.value().clone())
@@ -167,6 +170,11 @@ impl TabDirectory {
             }
         }
     }
+}
+fn unknown_tab(tab_id: &str) -> RequestRejected {
+    RequestRejected::new(format!(
+        "Unknown Tab ID \"{tab_id}\", The ID does not exist, or the Tab has been reclaimed."
+    ))
 }
 pub(super) fn closed_tab(id: &str) -> RequestRejected {
     RequestRejected::new(format!(

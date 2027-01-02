@@ -1,6 +1,6 @@
 use super::super::tab::Tab;
-use super::ManagedCommand;
 use super::settlement::wait_for_resumption;
+use super::{ManagedCommand, RuntimeFailure};
 use crate::foundation::contract::{CommandOutcome, CommandReport};
 use crate::session::command::records::{CommandRecord, remove_record_directory};
 use crate::session::control::Hub;
@@ -42,7 +42,9 @@ impl Tab {
                         error = format!("{error:#}"),
                         "command supervision failure details"
                     );
-                    if let Err(failure) = tab.stop_after_failure(Arc::clone(&command)).await {
+                    let fault = RuntimeFailure::classify(&error, RuntimeFailure::Supervision);
+                    if let Err(failure) = tab.stop_after_failure(Arc::clone(&command), fault).await
+                    {
                         command.mark_unavailable(&failure);
                         tracing::error!(
                             command_id = command.id(),
@@ -132,7 +134,12 @@ async fn observe_boundary(
     hub: &Hub,
 ) -> Result<Boundary> {
     command.wait_for_start().await?;
-    if let Some(cwd) = command.capture.wait_for_boundary().await? {
+    if let Some(cwd) = command
+        .capture
+        .wait_for_boundary()
+        .await
+        .context(RuntimeFailure::Capture)?
+    {
         return Ok(Boundary::Prompt(cwd));
     }
     let report = hub

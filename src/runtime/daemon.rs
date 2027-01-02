@@ -2,7 +2,7 @@ use crate::foundation::config::Settings;
 use crate::runtime::daemon::dispatch::Dispatcher;
 use crate::runtime::daemon::report::StartupReporter;
 use crate::runtime::protocol::time_consumption::{self, ProcessingTime};
-use crate::runtime::protocol::{Payload, Request, RequestKind, RequestRejected, Response};
+use crate::runtime::protocol::{Failure, Payload, Request, RequestKind, Response};
 use crate::runtime::transport::ServerConnection;
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
@@ -117,30 +117,16 @@ fn report_worker(result: Result<Result<()>, tokio::task::JoinError>) {
         }
     }
 }
-fn response_from(
-    result: Result<Payload, impl core::borrow::Borrow<anyhow::Error>>,
-    processing: Option<ProcessingTime>,
-) -> Response {
+fn response_from(result: Result<Payload, Failure>, processing: Option<ProcessingTime>) -> Response {
     match result {
         Ok(payload) => Response::Ok {
             payload: Box::new(payload),
             processing,
         },
-        Err(error) => {
-            let failure = error.borrow();
-            if let Some(rejection) = failure.downcast_ref::<RequestRejected>() {
-                return Response::Rejected {
-                    message: rejection.to_string(),
-                    processing,
-                };
-            }
-            tracing::error!("daemon request failed");
-            tracing::debug!(
-                error = format!("{failure:#}"),
-                "daemon request failure details"
-            );
-            Response::Failed { processing }
-        }
+        Err(failure) => Response::Failed {
+            failure,
+            processing,
+        },
     }
 }
 fn recoverable_accept_error(error: &io::Error) -> bool {
