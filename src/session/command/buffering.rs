@@ -1,10 +1,14 @@
-use crate::runtime::protocol::{CommandOutput, OutputTokenizer, RichText};
-use crate::session::command::records::CommandRecord;
+use super::records::CommandRecord;
+use super::snapshot::Captured;
+use crate::output::{OutputRef, OutputStore, OutputWriter};
+use crate::runtime::protocol::RichText;
 use crate::terminal::{Sources, StreamDecoder};
+use alloc::sync::Arc;
 use anyhow::{Context as _, Result};
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
+
 pub(super) struct SeparatedOutput {
     stdout: StreamOutput,
     stderr: StreamOutput,
@@ -12,89 +16,72 @@ pub(super) struct SeparatedOutput {
 struct StreamOutput {
     offset: u64,
     parser: StreamDecoder,
-    visible: RichText,
-    tokens: usize,
+    writer: OutputWriter,
+    cached: Option<OutputRef>,
     finished: bool,
 }
 impl SeparatedOutput {
-    pub(super) fn new(sources: &Sources) -> Self {
+    pub(super) fn new(sources: &Sources, store: &Arc<OutputStore>) -> Self {
         Self {
-            stdout: StreamOutput::new(sources.clone()),
-            stderr: StreamOutput::new(sources.clone()),
+            stdout: StreamOutput::new(sources.clone(), store.writer()),
+            stderr: StreamOutput::new(sources.clone(), store.writer()),
         }
     }
-    pub(super) fn read(
-        &mut self,
-        record: &CommandRecord,
-        tokenizer: &OutputTokenizer,
-        finished: bool,
-    ) -> Result<(CommandOutput, usize)> {
-        self.stdout
-            .refresh(&record.stdout, tokenizer, finished)
-            .context("failed to read captured stdout")?;
-        self.stderr
-            .refresh(&record.stderr, tokenizer, finished)
-            .context("failed to read captured stderr")?;
-        let output = CommandOutput::Separated {
-            stdout: self.stdout.visible.clone(),
-            stderr: self.stderr.visible.clone(),
-        };
-        let tokens = self
-            .stdout
-            .tokens
-            .checked_add(self.stderr.tokens)
-            .context("combined output token count exceeds the supported range")?;
-        Ok((output, tokens))
+    pub(super) fn read(&mut self, record: &CommandRecord, finished: bool) -> Result<Captured> {
+        Ok(Captured::Separated {
+            stdout: self
+                .stdout
+                .read(&record.stdout, finished)
+                .context("failed to read captured stdout")?,
+            stderr: self
+                .stderr
+                .read(&record.stderr, finished)
+                .context("failed to read captured stderr")?,
+        })
     }
 }
 impl StreamOutput {
-    fn new(sources: Sources) -> Self {
+    fn new(sources: Sources, writer: OutputWriter) -> Self {
         Self {
             offset: 0,
             parser: StreamDecoder::new(sources),
-            visible: RichText::default(),
-            tokens: 0,
+            writer,
+            cached: None,
             finished: false,
         }
     }
-    fn refresh(&mut self, path: &Path, tokenizer: &OutputTokenizer, finished: bool) -> Result<()> {
-        if self.finished {
-            return Ok(());
-        }
-        let mut file = match File::open(path) {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.offset == 0 => {
-                self.finished = finished;
-                return Ok(());
+    fn read(&mut self, path: &Path, finished: bool) -> Result<OutputRef> {
+        if !self.finished {
+            match File::open(path) {
+                Ok(file) => self.refresh(file)?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.offset == 0 => {}
+                Err(error) => return Err(error.into()),
             }
-            Err(error) => return Err(error.into()),
-        };
-        let end = file.metadata()?.len();
-        let available = end
+            if finished {
+                self.decode(&[], true)?;
+                self.finished = true;
+            }
+        }
+        if let Some(output) = self.cached.as_ref() {
+            return Ok(output.clone());
+        }
+        let output = self.writer.snapshot(RichText::default(), self.finished)?;
+        self.cached = Some(output.clone());
+        Ok(output)
+    }
+    fn refresh(&mut self, mut file: File) -> Result<()> {
+        const CHUNK: usize = 64 * 1024;
+        let available = file
+            .metadata()?
+            .len()
             .checked_sub(self.offset)
             .context("captured output was truncated")?;
-        if available == 0 && !finished {
+        if available == 0 {
             return Ok(());
         }
-        if available > 0 && self.offset != 0 {
+        if self.offset != 0 {
             file.seek(SeekFrom::Start(self.offset))?;
         }
-        let previous = self.visible.text.len();
-        let mut text = String::from(core::mem::take(&mut self.visible.text));
-        let read = self.read_appended(file, available, &mut text);
-        if finished && read.is_ok() {
-            self.parser
-                .append(&[], true, &mut text, &mut self.visible.images);
-            self.finished = true;
-        }
-        if text.len() != previous {
-            self.tokens = tokenizer.count(&text);
-        }
-        self.visible.text = text.into();
-        read
-    }
-    fn read_appended(&mut self, mut file: File, available: u64, text: &mut String) -> Result<()> {
-        const CHUNK: usize = 64 * 1024;
         let mut remaining = usize::try_from(available)?;
         let mut buffer = vec![0; remaining.min(CHUNK)];
         while remaining > 0 {
@@ -102,11 +89,17 @@ impl StreamOutput {
             let (bytes, _) = buffer.split_at_mut(length);
             file.read_exact(bytes)
                 .context("captured output changed while being read")?;
-            self.parser
-                .append(bytes, false, text, &mut self.visible.images);
+            self.decode(bytes, false)?;
             self.offset += u64::try_from(length)?;
             remaining -= length;
         }
         Ok(())
+    }
+    fn decode(&mut self, bytes: &[u8], finished: bool) -> Result<()> {
+        self.cached = None;
+        let mut text = String::with_capacity(bytes.len());
+        let mut images = Vec::new();
+        self.parser.append(bytes, finished, &mut text, &mut images);
+        self.writer.append(&text, images)
     }
 }

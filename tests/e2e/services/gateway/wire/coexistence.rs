@@ -7,7 +7,10 @@ use core::fmt::Write as _;
 use rmcp::serde_json::{Value, json};
 #[test]
 fn both_versions_share_tools_terminal_state_and_errors_across_transports() {
-    let daemon = Rc::new(locked_with_env(&[("FUNCTERM_ZSH", "")]));
+    let daemon = Rc::new(locked_with_env(&[
+        ("FUNCTERM_ZSH", ""),
+        ("FUNCTERM_SHELL_LOAD_PROFILE", "false"),
+    ]));
     for version in ["2025-06-18", "2025-11-25"] {
         let mut http = HttpSession::new(&daemon, version);
         let mut stdio =

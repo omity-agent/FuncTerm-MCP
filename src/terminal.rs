@@ -152,7 +152,7 @@ impl TerminalState {
                         | Action::OperatingSystemCommand(_)
                         | Action::Esc(Esc::Code(EscCode::FullReset))
                         | Action::CSI(CSI::Edit(Edit::EraseInDisplay(
-                            EraseInDisplay::EraseDisplay
+                            EraseInDisplay::EraseDisplay | EraseInDisplay::EraseScrollback
                         )))
                 );
                 pending.push(action);
@@ -179,7 +179,7 @@ impl TerminalState {
         if actions.is_empty() {
             return Ok(false);
         }
-        self.screen.lock().apply(actions);
+        self.screen.lock().apply(actions)?;
         self.responder.check()?;
         if let Some(title) = self.window_titles.take() {
             self.captures.record_window_title(title);

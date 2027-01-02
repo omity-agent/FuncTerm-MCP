@@ -53,13 +53,13 @@ impl TabOperation {
             &record.id,
             record.fences.clone(),
             route.frame.id(),
-            separate_output,
+            (!separate_output).then(|| Arc::clone(&self.store)),
             |capture| {
                 let command = Arc::new(ManagedCommand::new(
                     route.frame,
                     Arc::clone(&record),
                     capture,
-                    Arc::clone(&self.tokenizer),
+                    Arc::clone(&self.store),
                     session.command_start_timeout,
                 ));
                 hub.submit(&route, Arc::clone(&command), receipt)?;

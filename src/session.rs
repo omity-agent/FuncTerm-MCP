@@ -3,7 +3,8 @@ mod control;
 mod pty;
 mod tab;
 use crate::foundation::config::Settings;
-use crate::runtime::protocol::{OutputTokenizer, TabSpec, ViewResult, time_consumption};
+use crate::output::OutputStore;
+use crate::runtime::protocol::{TabSpec, ViewResult, time_consumption};
 use alloc::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 pub(crate) use control::{Host, HostedShutdown};
@@ -17,7 +18,7 @@ pub(crate) struct Manager {
     launcher: pty::ShellLauncher,
     pub(crate) tabs: Arc<tab::TabDirectory>,
     blocking: BlockingExecutor,
-    tokenizer: Arc<OutputTokenizer>,
+    store: Arc<OutputStore>,
     stopping: CancellationToken,
     startups: TaskTracker,
     launch_slots: Semaphore,
@@ -27,14 +28,17 @@ pub(crate) struct Manager {
 impl Manager {
     pub(crate) fn new(settings: Settings, host: Arc<crate::session::Host>) -> Result<Self> {
         let blocking = BlockingExecutor::new(settings.daemon.blocking_concurrency);
-        let tokenizer = Arc::new(OutputTokenizer::new(&settings.output.token_encoding)?);
+        let store = Arc::new(OutputStore::new(
+            &settings.output.token_encoding,
+            settings.daemon.blocking_concurrency,
+        )?);
         let shutdown_timeout = settings.daemon.shutdown_timeout()?;
         let launch_slots = Semaphore::new(settings.daemon.blocking_concurrency);
         Ok(Self {
             launcher: pty::ShellLauncher::new(settings, host)?,
-            tabs: Arc::new(tab::TabDirectory::new(blocking.clone())?),
+            tabs: Arc::new(tab::TabDirectory::new(blocking.clone(), Arc::clone(&store))),
             blocking,
-            tokenizer,
+            store,
             stopping: CancellationToken::new(),
             startups: TaskTracker::new(),
             launch_slots,
@@ -69,13 +73,8 @@ impl Manager {
         wait_timeout: Duration,
         start_token: NonZeroUsize,
     ) -> Result<ViewResult> {
-        let view = self.tabs.view(id, wait_timeout).await?;
-        if start_token == NonZeroUsize::MIN {
-            return Ok(view);
-        }
-        let tokenizer = Arc::clone(&self.tokenizer);
-        self.blocking
-            .run(move |_permit| tokenizer.start_at(view, start_token))
+        self.tabs
+            .view(id, wait_timeout, start_token.get() - 1)
             .await
     }
     pub(crate) fn new_tab(self: &Arc<Self>, spec: TabSpec) -> Result<String> {
@@ -116,7 +115,7 @@ impl Manager {
             Arc::downgrade(&self.tabs),
             session,
             self.blocking.clone(),
-            Arc::clone(&self.tokenizer),
+            Arc::clone(&self.store),
             self.supervisors.clone(),
         ));
         tab.supervise_lifetime(terminal);

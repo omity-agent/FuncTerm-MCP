@@ -3,6 +3,7 @@
 mod app;
 mod foundation;
 mod mcp;
+mod output;
 mod runtime;
 mod session;
 pub mod shell;

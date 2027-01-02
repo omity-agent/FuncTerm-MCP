@@ -29,7 +29,7 @@ impl CaptureRegistry {
         id: &str,
         fences: super::CommandFences,
         frame_id: u32,
-        separate_output: bool,
+        store: Option<Arc<crate::output::OutputStore>>,
         screen: Arc<Mutex<CommandScreen>>,
         submit: impl FnOnce(Arc<CommandCapture>) -> Result<T>,
     ) -> Result<T> {
@@ -37,11 +37,7 @@ impl CaptureRegistry {
             self.current.is_none(),
             "terminal already has a registered command capture"
         );
-        let capture = Arc::new(CommandCapture::new(
-            self.title.clone(),
-            separate_output,
-            screen,
-        ));
+        let capture = Arc::new(CommandCapture::new(self.title.clone(), store, screen));
         let submitted = submit(Arc::clone(&capture))?;
         self.current = Some(RegisteredCapture {
             id: id.to_owned(),

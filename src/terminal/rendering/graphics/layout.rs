@@ -6,14 +6,14 @@ use wezterm_escape_parser::{
     osc::{ITermDimension, ITermFileData},
 };
 use wezterm_term::TerminalSize;
-pub(super) const MAX_CELLS: u32 = 4096;
+pub(in crate::terminal::rendering) const MAX_CELLS: u32 = 4096;
 #[derive(Clone, Copy)]
-pub(super) struct Dimensions {
-    pub(super) width: u32,
-    pub(super) height: u32,
+pub(in crate::terminal::rendering) struct Dimensions {
+    pub(in crate::terminal::rendering) width: u32,
+    pub(in crate::terminal::rendering) height: u32,
 }
 impl Dimensions {
-    pub(super) fn read(bytes: &[u8]) -> Result<Self> {
+    pub(in crate::terminal::rendering) fn read(bytes: &[u8]) -> Result<Self> {
         let (width, height) = image::ImageReader::new(std::io::Cursor::new(bytes))
             .with_guessed_format()?
             .into_dimensions()?;
@@ -29,7 +29,11 @@ impl Dimensions {
             ((height * w).div_euclid(h).max(1), height)
         }
     }
-    pub(super) fn inline(self, file: &mut ITermFileData, size: TerminalSize) -> Result<()> {
+    pub(in crate::terminal::rendering) fn inline(
+        self,
+        file: &mut ITermFileData,
+        size: TerminalSize,
+    ) -> Result<()> {
         static PIXEL: LazyLock<Vec<u8>> = LazyLock::new(|| {
             let mut bytes = Vec::new();
             PngEncoder::new(&mut bytes)
@@ -66,7 +70,7 @@ impl Dimensions {
         file.data.clone_from(&PIXEL);
         Ok(())
     }
-    pub(super) fn kitty(
+    pub(in crate::terminal::rendering) fn kitty(
         self,
         placement: &mut KittyImagePlacement,
         size: TerminalSize,

@@ -1,4 +1,6 @@
-use super::tiles::Placements;
+pub(super) mod layout;
+mod tiles;
+use self::tiles::Placements;
 use super::{inline::Multipart, kitty::Kitty};
 pub(super) use crate::foundation::privileges::medium::LIMIT;
 use crate::runtime::protocol::{Picture, Protocol, Raster};

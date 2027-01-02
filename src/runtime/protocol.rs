@@ -9,11 +9,9 @@ use serde::{Deserialize, Serialize};
 pub(crate) mod format;
 mod presentation;
 pub(crate) mod time_consumption;
-mod tokenization;
 pub(crate) use crate::foundation::RequestRejected;
 pub(crate) use crate::foundation::environment::{EnvironmentSnapshot, environment_name_equals};
 pub(crate) use presentation::{CommandPresentation, ShellPresentation};
-pub(crate) use tokenization::{OutputTokenizer, OutputTokens};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, strum::EnumDiscriminants)]
 #[strum_discriminants(name(RequestKind), derive(strum::Display))]
 #[strum_discriminants(strum(serialize_all = "kebab-case"))]
@@ -110,12 +108,7 @@ pub(crate) struct CommandView {
     pub(crate) finished: bool,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub(crate) struct CommandSnapshot {
-    pub(crate) title: String,
-    pub(crate) command: CommandView,
-    pub(crate) note: String,
-}
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+
 pub(crate) enum ViewResult {
     Tab {
         shell: ShellView,

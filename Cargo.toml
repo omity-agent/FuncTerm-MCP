@@ -172,15 +172,13 @@ sysinfo = { git = "https://github.com/GuillaumeGomez/sysinfo", default-features 
 tempfile = { git = "https://github.com/Stebalien/tempfile" }
 thiserror = "*"
 tokio = { version = "*", features = [
+    "io-util",
     "macros",
     "net",
     "parking_lot",
     "rt",
     "sync",
     "time",
-] }
-tokio-serde = { git = "https://github.com/carllerche/tokio-serde", features = [
-    "messagepack",
 ] }
 tokio-util = { version = "*", features = ["codec", "rt"] }
 toktok-rs = { git = "https://github.com/vectorize-io/toktok" }
@@ -208,7 +206,7 @@ nix = { version = "*", features = ["signal", "user"] }
 privdrop = { git = "https://github.com/jedisct1/rust-privdrop" }
 rustix = { version = "*", features = ["process"] }
 scallop = { git = "https://github.com/pkgcraft/pkgcraft" }
-tokio = { version = "*", features = ["io-util", "process"] }
+tokio = { version = "*", features = ["process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rustix = { version = "*", features = ["mm", "param", "shm"] }
@@ -250,4 +248,3 @@ reqwest = { git = "https://github.com/seanmonstar/reqwest", default-features = f
     "blocking",
 ] }
 sse-parse = { git = "https://github.com/hey-jj/sse-parse" }
-tokio = { version = "*", features = ["io-util"] }

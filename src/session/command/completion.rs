@@ -1,7 +1,7 @@
 use super::{ManagedCommand, SessionEnd, SettledCommand};
 use crate::foundation::contract::CommandReport;
-use crate::runtime::protocol::{CommandSnapshot, EndReason};
-use crate::session::command::records::command_note;
+use crate::runtime::protocol::EndReason;
+use alloc::sync::Arc;
 use anyhow::Result;
 #[derive(Clone, Copy)]
 pub(super) enum Completion {
@@ -9,15 +9,16 @@ pub(super) enum Completion {
     Ended(SessionEnd, Option<CommandReport>),
 }
 impl ManagedCommand {
-    pub(in crate::session) fn view(&self) -> Result<(EndReason, CommandSnapshot)> {
+    pub(in crate::session) fn view(&self) -> Result<Arc<SettledCommand>> {
         if let Some(outcome) = self.outcome.get() {
-            let result = outcome
-                .as_ref()
-                .map_err(|message| anyhow::anyhow!("{message}"))?;
-            return Ok((result.reason, result.view.clone()));
+            return outcome
+                .clone()
+                .map_err(|message| anyhow::anyhow!("{message}"));
         }
-        let snapshot = self.snapshot(self.capture.title(), None, false)?;
-        Ok((EndReason::WaitTimeout, snapshot))
+        Ok(Arc::new(SettledCommand {
+            reason: EndReason::WaitTimeout,
+            snapshot: self.snapshot(self.capture.title(), None, false)?,
+        }))
     }
     pub(super) fn settle(
         &self,
@@ -35,10 +36,10 @@ impl ManagedCommand {
         let reason = if report.is_some() {
             EndReason::CommandEnded
         } else if let Completion::Ended(SessionEnd::Exited(exit_code), _) = completion {
-            view.command.exit_code = Some(exit_code);
+            view.exit_code = Some(exit_code);
             EndReason::CommandEnded
         } else {
-            view.command.exit_code = Some(1_i32);
+            view.exit_code = Some(1_i32);
             let (reason, note) = if matches!(completion, Completion::Ended(SessionEnd::Closed, _)) {
                 (EndReason::TabClosed, "Tab was closed")
             } else {
@@ -47,16 +48,22 @@ impl ManagedCommand {
                     "FuncTerm could not complete the command",
                 )
             };
-            view.note = command_note(&view.command.output, note);
+            if !view.note.is_empty() {
+                view.note.insert(0, '\n');
+            }
+            view.note.insert_str(0, note);
             reason
         };
-        view.command.finished = true;
-        let settled = self
-            .outcome
-            .get_or_init(|| Ok(SettledCommand { reason, view }));
+        view.finished = true;
+        let settled = self.outcome.get_or_init(|| {
+            Ok(Arc::new(SettledCommand {
+                reason,
+                snapshot: view,
+            }))
+        });
         self.settled.cancel();
         if let Ok(result) = settled.as_ref() {
-            tab.archive_command(self.id(), reason, &result.view);
+            tab.archive_command(self.id(), Arc::clone(result));
         }
         Ok(())
     }

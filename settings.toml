@@ -27,7 +27,7 @@ vram_percent = 80
 # IPC 连接建立与 Daemon 探测的最长等待秒数
 setup_timeout_seconds = 15.0
 
-# 单条 IPC 消息的最大字节数
+# 单帧 IPC 正文的最大字节数
 max_frame_bytes = 67108864
 
 # Windows IPC 管道与互斥锁仅授予 SYSTEM 及当前用户访问权限；{user_sid} 从进程令牌读取。

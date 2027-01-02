@@ -7,26 +7,29 @@ use wezterm_term::{
     image::{ImageCell, ImageData, ImageDataType},
 };
 struct Placement {
+    serial: u64,
     picture: Arc<Picture>,
     cursor_rows: usize,
     marker: Weak<ImageData>,
 }
 #[derive(Default)]
-pub(super) struct Placements {
+pub(in crate::terminal::rendering) struct Placements {
     by_marker: HashMap<usize, Placement>,
     serial: u64,
 }
 impl Placements {
-    pub(super) fn contains(&self, tile: &ImageCell) -> bool {
+    pub(in crate::terminal::rendering) fn contains(&self, tile: &ImageCell) -> bool {
         self.by_marker
             .contains_key(&Arc::as_ptr(tile.image_data()).addr())
     }
-    pub(super) fn projection(&self) -> impl FnMut(&ImageCell, &mut String, &mut Vec<Attachment>) {
-        let mut seen = HashSet::new();
+    pub(in crate::terminal::rendering) fn projection(
+        &self,
+        seen: &mut HashSet<u64>,
+    ) -> impl FnMut(&ImageCell, &mut String, &mut Vec<Attachment>) {
         move |tile, text, images| {
             let key = Arc::as_ptr(tile.image_data()).addr();
-            if seen.insert(key)
-                && let Some(placement) = self.by_marker.get(&key)
+            if let Some(placement) = self.by_marker.get(&key)
+                && seen.insert(placement.serial)
             {
                 Attachment::insert(
                     text,
@@ -37,7 +40,7 @@ impl Placements {
             }
         }
     }
-    pub(super) fn bind(
+    pub(in crate::terminal::rendering) fn bind(
         &mut self,
         screen: &mut Screen,
         row: usize,
@@ -72,6 +75,7 @@ impl Placements {
         self.by_marker.insert(
             Arc::as_ptr(&marker).addr(),
             Placement {
+                serial: self.serial,
                 marker: Arc::downgrade(&marker),
                 picture,
                 cursor_rows,

@@ -1,4 +1,3 @@
-mod archive;
 mod directory;
 mod registration;
 mod shutdown;
@@ -6,7 +5,8 @@ mod views;
 use self::views::TabSnapshot;
 use super::BlockingExecutor;
 use super::pty::ShellSession;
-use crate::runtime::protocol::{OutputTokenizer, RequestRejected, ShellView, ViewResult};
+use crate::output::OutputStore;
+use crate::runtime::protocol::{RequestRejected, ShellView};
 use alloc::sync::{Arc, Weak};
 use anyhow::{Context as _, Result};
 pub(crate) use directory::TabDirectory;
@@ -18,7 +18,7 @@ pub(super) struct Tab {
     directory: Weak<TabDirectory>,
     operation: Arc<tokio::sync::Mutex<()>>,
     blocking: BlockingExecutor,
-    pub(super) tokenizer: Arc<OutputTokenizer>,
+    pub(super) store: Arc<OutputStore>,
     pub(super) supervisors: TaskTracker,
     session: Mutex<Option<Arc<ShellSession>>>,
     closed: OnceLock<TabSnapshot>,
@@ -29,7 +29,7 @@ impl Tab {
         directory: Weak<TabDirectory>,
         session: Arc<ShellSession>,
         blocking: BlockingExecutor,
-        tokenizer: Arc<OutputTokenizer>,
+        store: Arc<OutputStore>,
         supervisors: TaskTracker,
     ) -> Self {
         Self {
@@ -37,7 +37,7 @@ impl Tab {
             directory,
             operation: Arc::default(),
             blocking,
-            tokenizer,
+            store,
             supervisors,
             session: Mutex::new(Some(session)),
             closed: OnceLock::new(),
@@ -77,15 +77,13 @@ impl Tab {
         closed.shell.idle = true;
         let saved = self.closed.get_or_init(|| closed);
         drop(live);
-        self.archive_tab(saved);
+        self.archive_tab(saved)?;
         Ok(())
     }
     fn snapshot(&self) -> Result<&TabSnapshot> {
         self.closed.get().context("closed Tab snapshot unavailable")
     }
-    fn snapshot_view(&self) -> Result<ViewResult> {
-        Ok(self.snapshot()?.clone().into_view())
-    }
+
     fn snapshot_shell_view(&self) -> Result<ShellView> {
         Ok(self.snapshot()?.shell.clone())
     }

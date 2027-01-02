@@ -1,17 +1,19 @@
 use super::{ShellSession, Tab, TabOperation};
-use crate::runtime::protocol::{
-    CommandSnapshot, EndReason, RequestRejected, RichText, ShellView, ViewResult,
-};
+use crate::runtime::protocol::{RequestRejected, RichText, ShellView, ViewResult};
 use crate::session::command::ManagedCommand;
 use alloc::sync::Arc;
 use anyhow::Result;
 use core::time::Duration;
 impl Tab {
-    pub(super) async fn view(self: &Arc<Self>, wait_timeout: Duration) -> Result<ViewResult> {
+    pub(super) async fn view(
+        self: &Arc<Self>,
+        wait_timeout: Duration,
+        skip: usize,
+    ) -> Result<ViewResult> {
         let Some((terminal, busy)) = self
             .observe_session(|session| (session.terminal(), session.control.hub.busy_command()))
         else {
-            return self.snapshot_view();
+            return self.with_operation(move |tab| tab.screen_view(skip)).await;
         };
         if let Some(command) = busy {
             command.wait(wait_timeout).await;
@@ -26,29 +28,35 @@ impl Tab {
                 exited = terminal.wait_for_exit() => { exited?; }
             }
         }
-        self.with_operation(super::TabOperation::tab_view).await
+        self.with_operation(move |tab| tab.screen_view(skip)).await
     }
     pub(super) async fn command_view(
         self: &Arc<Self>,
         command: &Arc<ManagedCommand>,
         wait_timeout: Duration,
+        skip: usize,
     ) -> Result<ViewResult> {
         command.wait(wait_timeout).await;
         let managed = Arc::clone(command);
         self.with_operation(move |tab| {
             let shell = tab.current_shell()?;
-            let (end_reason, snapshot) = managed.view()?;
-            Ok(snapshot.into_view(shell, end_reason))
+            let result = managed.view()?;
+            result.snapshot.view(shell, result.reason, &tab.store, skip)
         })
         .await
     }
 }
 impl TabOperation {
     pub(in crate::session) fn tab_view(&mut self) -> Result<ViewResult> {
-        if let Some(session) = self.active_session()? {
-            return Ok(TabSnapshot::from_session(&session)?.into_view());
-        }
-        self.snapshot_view()
+        self.screen_view(0)
+    }
+    fn screen_view(&mut self, skip: usize) -> Result<ViewResult> {
+        let mut snapshot = self.active_session()?.map_or_else(
+            || self.snapshot().cloned(),
+            |session| TabSnapshot::from_session(&session),
+        )?;
+        self.store.skip(&mut snapshot.screen, skip)?;
+        Ok(snapshot.into_view())
     }
     pub(super) fn current_shell(&mut self) -> Result<ShellView> {
         self.active_session()?.map_or_else(
@@ -57,17 +65,7 @@ impl TabOperation {
         )
     }
 }
-impl CommandSnapshot {
-    pub(super) fn into_view(self, mut shell: ShellView, end_reason: EndReason) -> ViewResult {
-        shell.title = self.title;
-        ViewResult::Command {
-            shell,
-            command: self.command,
-            note: self.note,
-            end_reason,
-        }
-    }
-}
+
 #[derive(Clone)]
 pub(super) struct TabSnapshot {
     pub(super) shell: ShellView,

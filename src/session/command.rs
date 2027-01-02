@@ -7,10 +7,11 @@ pub(super) use settlement::SessionEnd;
 mod buffering;
 use self::buffering::SeparatedOutput;
 use crate::foundation::contract::CommandReport;
-use crate::runtime::protocol::{
-    CommandOutput, CommandSnapshot, EndReason, OutputTokenizer, OutputTokens,
-};
-use crate::session::command::records::{CommandRecord, command_snapshot};
+mod snapshot;
+use self::snapshot::{Captured, CommandSnapshot};
+use crate::output::OutputStore;
+use crate::runtime::protocol::EndReason;
+use crate::session::command::records::CommandRecord;
 use crate::shell::frame::ShellFrame;
 use crate::terminal::CommandCapture;
 use alloc::sync::Arc;
@@ -26,25 +27,21 @@ pub(super) struct ManagedCommand {
     pub(super) settled: CancellationToken,
     started_at: Instant,
     start_timeout: Duration,
-    output: Mutex<OutputState>,
-    outcome: OnceLock<Result<SettledCommand, String>>,
+    separated: Mutex<Option<SeparatedOutput>>,
+    outcome: OnceLock<Result<Arc<SettledCommand>, String>>,
     pub(super) capture: Arc<CommandCapture>,
-    tokenizer: Arc<OutputTokenizer>,
+    store: Arc<OutputStore>,
 }
-struct OutputState {
-    separated: Option<SeparatedOutput>,
-    terminal_tokens: OutputTokens,
-}
-struct SettledCommand {
-    reason: EndReason,
-    view: CommandSnapshot,
+pub(super) struct SettledCommand {
+    pub(super) reason: EndReason,
+    pub(super) snapshot: CommandSnapshot,
 }
 impl ManagedCommand {
     fn new(
         frame: ShellFrame,
         record: Arc<CommandRecord>,
         capture: Arc<CommandCapture>,
-        tokenizer: Arc<OutputTokenizer>,
+        store: Arc<OutputStore>,
         start_timeout: Duration,
     ) -> Self {
         tracing::debug!(command_id = %record.id, directory = %record.directory.display(), "command registered");
@@ -55,12 +52,9 @@ impl ManagedCommand {
             started_at: Instant::now(),
             start_timeout,
             outcome: OnceLock::new(),
-            output: Mutex::new(OutputState {
-                separated: None,
-                terminal_tokens: OutputTokens::default(),
-            }),
+            separated: Mutex::default(),
             capture,
-            tokenizer,
+            store,
         }
     }
     pub(super) fn id(&self) -> &str {
@@ -97,18 +91,14 @@ impl ManagedCommand {
         report: Option<&CommandReport>,
         finished: bool,
     ) -> Result<CommandSnapshot> {
-        let mut state = self.output.lock();
-        let (output, tokens) = if let Some(output) = self.capture.output()? {
-            let count = state.terminal_tokens.count(&self.tokenizer, &output.text);
-            let captured = CommandOutput::Terminal { output };
-            (captured, count)
+        let output = if let Some(output) = self.capture.output()? {
+            Captured::Terminal(output)
         } else {
-            state
-                .separated
-                .get_or_insert_with(|| SeparatedOutput::new(&self.capture.sources))
-                .read(&self.record, &self.tokenizer, finished)?
+            self.separated
+                .lock()
+                .get_or_insert_with(|| SeparatedOutput::new(&self.capture.sources, &self.store))
+                .read(&self.record, finished)?
         };
-        drop(state);
         let elapsed = if finished {
             self.capture
                 .elapsed()
@@ -116,6 +106,6 @@ impl ManagedCommand {
         } else {
             self.time_consumption()
         };
-        Ok(command_snapshot(elapsed, title, output, tokens, report))
+        CommandSnapshot::new(elapsed, title, output, report)
     }
 }

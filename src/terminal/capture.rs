@@ -1,5 +1,5 @@
 use super::{rendering::CommandScreen, transcript::RenderedOutput};
-use crate::runtime::protocol::RichText;
+use crate::output::OutputRef;
 use crate::runtime::{wait_for, wait_until};
 use alloc::sync::Arc;
 use anyhow::{Result, bail, ensure};
@@ -33,16 +33,16 @@ enum CapturePhase {
 impl CommandCapture {
     pub(super) fn new(
         initial: String,
-        separate_output: bool,
+        store: Option<Arc<crate::output::OutputStore>>,
         screen: Arc<Mutex<CommandScreen>>,
     ) -> Self {
-        let sources = screen.lock().capture_sources(separate_output);
+        let sources = screen.lock().capture_sources(store.is_none());
         Self {
             sources,
             state: Mutex::new(CaptureState {
                 phase: CapturePhase::Pending,
                 title: initial,
-                output: (!separate_output).then(|| RenderedOutput::new(screen)),
+                output: store.map(|storage| RenderedOutput::Pending(screen, storage)),
             }),
             changed: Event::new(),
         }
@@ -62,7 +62,7 @@ impl CommandCapture {
     pub(crate) fn elapsed(&self) -> Option<Duration> {
         self.state.lock().phase.elapsed()
     }
-    pub(crate) fn output(&self) -> Result<Option<RichText>> {
+    pub(crate) fn output(&self) -> Result<Option<OutputRef>> {
         self.state
             .lock()
             .output
@@ -94,10 +94,11 @@ impl CommandCapture {
     }
     pub(crate) fn finish(&self, prompt_cwd: Option<String>) -> Result<String> {
         let mut state = self.state.lock();
+        let elapsed = state.phase.elapsed();
         if let Some(output) = state.output.as_mut() {
             output.finish()?;
         }
-        state.phase = CapturePhase::Finished(state.phase.elapsed(), prompt_cwd);
+        state.phase = CapturePhase::Finished(elapsed, prompt_cwd);
         let title = state.title.clone();
         drop(state);
         self.changed.notify(usize::MAX);

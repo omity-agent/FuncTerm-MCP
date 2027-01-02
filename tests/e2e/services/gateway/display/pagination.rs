@@ -92,3 +92,53 @@ pub(super) fn expected_suffix<'text>(
     let skipped = tokenizer.decode(prefix);
     text.get(text.floor_char_boundary(skipped.len())..).unwrap()
 }
+#[test]
+fn scrollback_pages_match_whole_text_before_and_after_completion() {
+    let mut session = McpSession::new();
+    let tab = session.python_tab();
+    let started = session.execute(
+        &tab,
+        r"for i in range(13):
+    print(('abc123 ' * 24 + '你好\n\n') * 50, end='')
+print('READY', flush=True)
+_ = input()
+print('DONE')",
+        false,
+        0.1,
+    );
+    let id = text(command_result(&started), "/command_id");
+    let tokenizer = toktok::Tokenizer::builtin("o200k_base").unwrap();
+    let deadline = std::time::Instant::now() + core::time::Duration::from_secs(30);
+    for marker in ["READY", "DONE"] {
+        let response = loop {
+            let current = session.view(&[(id, 1)], 0.3);
+            let result = command_result(&current);
+            if text(result, "/output").ends_with(marker) {
+                assert_field(result, "/finished", marker == "DONE");
+                break current;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "missing marker {marker}"
+            );
+        };
+        let result = command_result(&response);
+        let output = text(result, "/output");
+        let line = format!("{}你好\n\n", "abc123 ".repeat(24));
+        assert!(output.starts_with(&line.repeat(650)));
+        let total = tokenizer.count(output.as_bytes());
+        assert_field(result, "/total_output_tokens", total);
+        for start in [16 * 1024, 16 * 1024 + 1, total - 7, total + 1, usize::MAX] {
+            let page = session.view(&[(id, start)], 0.0);
+            let command = command_result(&page);
+            assert_field(command, "/total_output_tokens", total);
+            assert_eq!(
+                text(command, "/output"),
+                expected_suffix(&tokenizer, output, start)
+            );
+        }
+        if marker == "READY" {
+            session.call("manual_write", rmcp::serde_json::json!({"inputs":[{"tab_id":tab,"text":"\r"}],"wait_timeout":0_u64}));
+        }
+    }
+}

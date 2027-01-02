@@ -10,7 +10,7 @@ impl Terminal {
         command_id: &str,
         fences: super::CommandFences,
         frame_id: u32,
-        separate_output: bool,
+        store: Option<Arc<crate::output::OutputStore>>,
         submit: impl FnOnce(Arc<CommandCapture>) -> Result<T>,
     ) -> Result<T> {
         let mut state = self.state.lock();
@@ -21,14 +21,9 @@ impl Terminal {
             bail!("cannot start command after terminal reader closed");
         }
         let screen = Arc::clone(&state.screen);
-        state.captures.register(
-            command_id,
-            fences,
-            frame_id,
-            separate_output,
-            screen,
-            submit,
-        )
+        state
+            .captures
+            .register(command_id, fences, frame_id, store, screen, submit)
     }
     pub(crate) async fn wait_for_prompt_after(&self, after: Instant) -> Result<Arc<ShellPrompt>> {
         wait_for(&self.changed, || {
